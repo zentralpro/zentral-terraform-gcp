@@ -21,8 +21,9 @@ resource "google_project_iam_custom_role" "certbot" {
 
 # bind the role to the instance service account
 resource "google_project_iam_binding" "certbot" {
-  count = var.certbot_cloud_function ? 1 : 0
-  role  = google_project_iam_custom_role.certbot[0].id
+  count   = var.certbot_cloud_function ? 1 : 0
+  project = data.google_client_config.current.project
+  role    = google_project_iam_custom_role.certbot[0].id
 
   members = [
     "serviceAccount:${google_service_account.certbot[0].email}",

@@ -9,6 +9,7 @@ resource "google_project_iam_custom_role" "set_instance_metadata" {
 # add each external admin to the set instance metadata role
 resource "google_project_iam_member" "external_admin_set_instance_metadata" {
   for_each = toset(var.external_admins)
+  project  = data.google_client_config.current.project
   role     = google_project_iam_custom_role.set_instance_metadata.id
   member   = "user:${each.key}"
 }
@@ -16,6 +17,7 @@ resource "google_project_iam_member" "external_admin_set_instance_metadata" {
 # add each external admin to the compute viewer role
 resource "google_project_iam_member" "external_admin_compute_viewer" {
   for_each = toset(var.external_admins)
+  project  = data.google_client_config.current.project
   role     = "roles/compute.viewer"
   member   = "user:${each.key}"
 }
@@ -23,6 +25,7 @@ resource "google_project_iam_member" "external_admin_compute_viewer" {
 # add each external admin to the IAP-Secured Tunnel User
 resource "google_project_iam_member" "external_admin_iap_secured_tunnel_user" {
   for_each = toset(var.external_admins)
+  project  = data.google_client_config.current.project
   role     = "roles/iap.tunnelResourceAccessor"
   member   = "user:${each.key}"
 }
@@ -59,6 +62,7 @@ resource "google_service_account_iam_member" "external_admin_ek" {
 # add each external admin to the logs view accessor role
 resource "google_project_iam_member" "external_admin_logs_view_accessor" {
   for_each = toset(var.external_admins)
+  project  = data.google_client_config.current.project
   role     = "roles/logging.viewAccessor"
   member   = "user:${each.key}"
 }

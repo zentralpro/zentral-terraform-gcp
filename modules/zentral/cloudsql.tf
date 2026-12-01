@@ -15,7 +15,9 @@ resource "google_sql_database_instance" "zentral" {
     ip_configuration {
       ipv4_enabled    = false
       private_network = var.network_id
-      require_ssl     = true
+      # require_ssl was removed in google provider 6.0.1.
+      # TRUSTED_CLIENT_CERTIFICATE_REQUIRED is what require_ssl = true maps to.
+      ssl_mode = "TRUSTED_CLIENT_CERTIFICATE_REQUIRED"
     }
     backup_configuration {
       enabled    = var.db_backup_enabled
@@ -30,6 +32,14 @@ resource "google_sql_database_instance" "zentral" {
   }
 
   deletion_protection = var.destroy_all_resources != true
+
+  lifecycle {
+    ignore_changes = [
+      # Unknown to google provider 3.x, and enabled by default by GCP on recently
+      # created instances. Keep whatever value the instance already has.
+      settings[0].enable_dataplex_integration,
+    ]
+  }
 
   depends_on = [
     google_service_networking_connection.private_connection

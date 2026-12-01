@@ -1,4 +1,6 @@
 terraform {
+  required_version = ">= 1.11"
+
   required_providers {
     acme = {
       source  = "vancluever/acme"
@@ -7,7 +9,7 @@ terraform {
 
     google = {
       source  = "hashicorp/google"
-      version = "~>3.65"
+      version = "~> 8.0"
     }
 
     cloudflare = {

@@ -81,7 +81,8 @@ resource "google_project_iam_custom_role" "service-discovery" {
 
 # bind the role to the instance service accounts
 resource "google_project_iam_binding" "project" {
-  role = google_project_iam_custom_role.service-discovery.id
+  project = data.google_client_config.current.project
+  role    = google_project_iam_custom_role.service-discovery.id
 
   members = compact([
     var.ek_instance_count > 0 ? "serviceAccount:${google_service_account.ek[0].email}" : "",
@@ -126,8 +127,9 @@ data "google_iam_role" "log-writer" {
 
 # assign logging.logWriter role to the service accounts who need it
 resource "google_project_iam_binding" "logging" {
-  count = 1 # TODO refactor
-  role  = data.google_iam_role.log-writer.id
+  count   = 1 # TODO refactor
+  project = data.google_client_config.current.project
+  role    = data.google_iam_role.log-writer.id
 
   members = compact([
     var.ek_instance_count > 0 ? "serviceAccount:${google_service_account.ek[0].email}" : "",
@@ -145,8 +147,9 @@ data "google_iam_role" "metric-writer" {
 
 # assign monitoring.metricWriter role to the service accounts who need it
 resource "google_project_iam_binding" "monitoring" {
-  count = 1 # TODO refactor
-  role  = data.google_iam_role.metric-writer.id
+  count   = 1 # TODO refactor
+  project = data.google_client_config.current.project
+  role    = data.google_iam_role.metric-writer.id
 
   members = compact([
     var.ek_instance_count > 0 ? "serviceAccount:${google_service_account.ek[0].email}" : "",
@@ -164,8 +167,9 @@ data "google_iam_role" "monitoring-viewer" {
 
 # assign monitoring.viewer role to the service accounts who need it
 resource "google_project_iam_binding" "monitoring-viewer" {
-  count = 1 # TODO refactor
-  role  = data.google_iam_role.monitoring-viewer.id
+  count   = 1 # TODO refactor
+  project = data.google_client_config.current.project
+  role    = data.google_iam_role.monitoring-viewer.id
 
   members = [
     "serviceAccount:${google_service_account.monitoring.email}",
@@ -180,8 +184,9 @@ data "google_iam_role" "logging-view-accessor" {
 
 # assign monitoring.viewer role to the service accounts who need it
 resource "google_project_iam_binding" "logging-view-accessor" {
-  count = 1 # TODO refactor
-  role  = data.google_iam_role.logging-view-accessor.id
+  count   = 1 # TODO refactor
+  project = data.google_client_config.current.project
+  role    = data.google_iam_role.logging-view-accessor.id
 
   members = [
     "serviceAccount:${google_service_account.monitoring.email}",
@@ -196,8 +201,9 @@ data "google_iam_role" "logging-viewer" {
 
 # assign monitoring.viewer role to the service accounts who need it
 resource "google_project_iam_binding" "logging-viewer" {
-  count = 1 # TODO refactor
-  role  = data.google_iam_role.logging-viewer.id
+  count   = 1 # TODO refactor
+  project = data.google_client_config.current.project
+  role    = data.google_iam_role.logging-viewer.id
 
   members = [
     "serviceAccount:${google_service_account.monitoring.email}",
@@ -211,7 +217,8 @@ data "google_iam_role" "cloudsql-client" {
 
 # assign cloudsql.client role to the service accounts who need it
 resource "google_project_iam_binding" "cloudsql-client" {
-  role = data.google_iam_role.cloudsql-client.id
+  project = data.google_client_config.current.project
+  role    = data.google_iam_role.cloudsql-client.id
 
   members = [
     "serviceAccount:${google_service_account.web.email}",
@@ -237,7 +244,8 @@ resource "google_project_iam_custom_role" "vault" {
 
 # bind the role to the vault instance service account
 resource "google_project_iam_binding" "vault" {
-  count = var.vault_instance_count > 0 ? 1 : 0
+  count   = var.vault_instance_count > 0 ? 1 : 0
+  project = data.google_client_config.current.project
 
   role = google_project_iam_custom_role.vault[0].id
   members = [

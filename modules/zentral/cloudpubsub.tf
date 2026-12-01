@@ -1,11 +1,13 @@
 resource "google_project_iam_member" "web_cloud_pubsub" {
-  role   = "roles/pubsub.editor"
-  member = "serviceAccount:${google_service_account.web.email}"
+  project = data.google_client_config.current.project
+  role    = "roles/pubsub.editor"
+  member  = "serviceAccount:${google_service_account.web.email}"
 }
 
 resource "google_project_iam_member" "worker_cloud_pubsub" {
-  role   = "roles/pubsub.editor"
-  member = "serviceAccount:${google_service_account.worker.email}"
+  project = data.google_client_config.current.project
+  role    = "roles/pubsub.editor"
+  member  = "serviceAccount:${google_service_account.worker.email}"
 }
 
 resource "google_pubsub_topic" "raw_events" {
