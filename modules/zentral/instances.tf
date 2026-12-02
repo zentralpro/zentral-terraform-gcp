@@ -171,6 +171,12 @@ resource "google_compute_instance_template" "worker" {
     scopes = ["cloud-platform"]
   }
 
+  # ztl_admin publishes the worker Prometheus ports in the zentral/workers guest
+  # attribute, for the Prometheus configuration of the monitoring instance
+  metadata = {
+    enable-guest-attributes = "TRUE"
+  }
+
   metadata_startup_script = <<EOT
 #!/bin/bash
 systemctl start google-guest-agent

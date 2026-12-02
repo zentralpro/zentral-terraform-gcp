@@ -72,6 +72,7 @@ resource "google_project_iam_custom_role" "service-discovery" {
   title   = "Zentral service discovery role"
   permissions = [
     "compute.instances.list",
+    "compute.instances.getGuestAttributes", # Prometheus ports of the workers
     "compute.zones.list",
     "storage.buckets.list",
     "cloudsql.instances.list",

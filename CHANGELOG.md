@@ -35,6 +35,7 @@ Versions follow the git tags (`vX.Y.Z`). Changes before `v0.2.46` are only recor
 
   ztl_admin fills in the connection settings.
 - `modules/zentral`: the `clickhouse_ip` output.
+- `modules/zentral`: guest attributes are enabled on the worker instances, and the `ztlServiceDiscovery` role can read them (`compute.instances.getGuestAttributes`). ztl_admin publishes the Prometheus ports of the workers there, so the monitoring instance scrapes the workers that actually run, such as the ClickHouse store worker. Applying this replaces the worker instance template, so the worker instances are replaced with a rolling update.
 
 ### Changed
 
