@@ -37,6 +37,8 @@ Versions follow the git tags (`vX.Y.Z`). Changes before `v0.2.46` are only recor
 - `modules/zentral`: the `clickhouse_ip` output.
 - `modules/zentral`: guest attributes are enabled on the worker instances, and the `ztlServiceDiscovery` role can read them (`compute.instances.getGuestAttributes`). ztl_admin publishes the Prometheus ports of the workers there, so the monitoring instance scrapes the workers that actually run, such as the ClickHouse store worker. Applying this replaces the worker instance template, so the worker instances are replaced with a rolling update.
 
+- `modules/zentral`: the `db_max_connections` variable sets the PostgreSQL `max_connections` flag of the Cloud SQL instance. The default, `null`, keeps the Cloud SQL default, which is 100 for `db-custom-1-3840`, and changes nothing. **Setting or changing it restarts the Cloud SQL instance.** During a rolling update of the web instances, up to `web_mig_target_size + 3` web instances run at the same time. Each one holds up to 4 database connections per gunicorn worker, and ztl_admin runs 8 workers on a 4 GB web instance, 2 on a 2 GB one. With 4 GB web instances, a rolling update can exceed 100 connections: new instances then fail their health checks, and a new worker's setup can fail. Use a 2 GB web machine type (`n4a-highcpu-1`), set `db_max_connections` (for example `200`), or both.
+
 ### Changed
 
 - **Breaking:** all modules now require the `hashicorp/google` provider `~> 8.0`. Before, it was `~> 3.65`, or `~> 5.11` for `modules/project`.

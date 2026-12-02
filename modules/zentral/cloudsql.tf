@@ -29,6 +29,15 @@ resource "google_sql_database_instance" "zentral" {
       point_in_time_recovery_enabled = var.db_point_in_time_recovery_enabled
       transaction_log_retention_days = var.db_transaction_log_retention_days
     }
+
+    # Changing max_connections restarts the instance.
+    dynamic "database_flags" {
+      for_each = var.db_max_connections == null ? [] : [var.db_max_connections]
+      content {
+        name  = "max_connections"
+        value = tostring(database_flags.value)
+      }
+    }
   }
 
   deletion_protection = var.destroy_all_resources != true

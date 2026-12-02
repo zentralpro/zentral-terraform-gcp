@@ -209,6 +209,20 @@ variable "db_version" {
   default = "POSTGRES_15"
 }
 
+variable "db_max_connections" {
+  description = <<EOT
+PostgreSQL max_connections flag. null keeps the Cloud SQL default, which depends on the tier (100 for db-custom-1-3840).
+Each web instance holds up to 4 connections per gunicorn worker, and a rolling update runs up to web_mig_target_size + 3 web instances.
+Changing this value restarts the Cloud SQL instance.
+EOT
+  type        = number
+  default     = null
+  validation {
+    condition     = var.db_max_connections == null || (var.db_max_connections >= 14 && var.db_max_connections <= 262143)
+    error_message = "max_connections must be between 14 and 262143 (Cloud SQL range)."
+  }
+}
+
 variable "monitoring_image" {
   default = "LATEST"
 }
