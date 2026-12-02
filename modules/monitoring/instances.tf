@@ -1,5 +1,5 @@
 resource "google_monitoring_alert_policy" "vm_disk_utilization" {
-  display_name          = "Zentral VM disk utilization"
+  display_name          = "${local.display_prefix} VM disk utilization"
   combiner              = "OR"
   notification_channels = [for nc in google_monitoring_notification_channel.email : nc.id]
 
@@ -7,7 +7,7 @@ resource "google_monitoring_alert_policy" "vm_disk_utilization" {
     # root partition: /dev/sda1 on SCSI disks, /dev/nvme0n1p1 on NVMe disks (Hyperdisk machine series)
     display_name = "VM Instance - Disk utilization"
     condition_threshold {
-      filter     = "resource.type = \"gce_instance\" AND metric.type = \"agent.googleapis.com/disk/percent_used\" AND (metric.labels.state = \"free\" AND metric.labels.device = one_of(\"/dev/sda1\", \"/dev/nvme0n1p1\"))"
+      filter     = "resource.type = \"gce_instance\" AND metric.type = \"agent.googleapis.com/disk/percent_used\" AND (metric.labels.state = \"free\" AND metric.labels.device = one_of(\"/dev/sda1\", \"/dev/nvme0n1p1\"))${local.vm_filter}"
       duration   = "0s"
       comparison = "COMPARISON_LT"
       aggregations {

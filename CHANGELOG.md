@@ -9,6 +9,18 @@ Versions follow the git tags (`vX.Y.Z`). Changes before `v0.2.46` are only recor
 
 ### Added
 
+- `modules/zentral`, `modules/vpc`, `modules/monitoring`: a `namespace` variable, the prefix of the resource names, like the `name` of the AWS `zentral_ec2` module. The SaaS tenants use `t-<tenant namespace>`, like on AWS, to run several of them in the same GCP project. 3 to 11 lowercase letters, digits or dashes, starting with a letter, and not `goog…` nor `…google…`, so that all the names fit: the service account IDs need at least 3 characters, the instance template name prefixes at most 11, and the bucket names do not accept `goog`. The default, `ztl`, keeps all the names and changes nothing: existing deployments plan no changes. Set it only when the deployment is created. With another namespace, e.g. `t-a1b2c3`:
+  - the resources are named `t-a1b2c3-…` instead of `ztl-…`, the firewall rules `t-a1b2c3-allow-…`, and the network `t-a1b2c3-network` instead of `zentral`;
+  - the service accounts are `t-a1b2c3-<role>`, because `<namespace>-<role>-service-account` would not fit in 30 characters;
+  - the KMS key rings get a random suffix, `t-a1b2c3-secret-engine-<hex>`, because a key ring can never be deleted: a re-created deployment gets new ones. The custom roles are `t_a1b2c3_<hex>_<Role>`, because a deleted role ID cannot be reused for 37 days;
+  - the project metadata keys are `t_a1b2c3_…` instead of `zentral_…`, and `VmDnsSetting` is left alone: it belongs to the deployment that owns the project;
+  - the instances run `ztl_admin --set-sd-namespace t-a1b2c3 … setup`, like on AWS;
+  - the resources that support labels get a `ztl-namespace` label, like the `ZentralNamespace` tag on AWS;
+  - the monitoring alerts only cover the resources of the deployment, except the Pub/Sub subscriptions, whose names Zentral does not namespace.
+
+  A deployment in the default namespace must not share its project with the deployments of other namespaces. A namespace other than the default cannot be set with a Vault instance (`vault_instance_count > 0`): Vault is not namespaced, because it is about to be removed. Nor can it be set with the certbot cloud function (`certbot_cloud_function = true`): the function writes the project metadata with a project-wide role, and needs the App Engine application of the project, so it will be redone when the project metadata moves to a bucket.
+
+  A namespaced deployment needs ztl_admin with namespace support on all its images. Two namespaced deployments cannot yet share a project safely: the `google_project_iam_binding` resources are authoritative, so each deployment removes the members of the other, and the Zentral Pub/Sub subscription names are not namespaced, so the workers of one deployment would read the events of the other.
 - `modules/zentral`: support for the Google Axion arm64 machine series N4A and C4A (`n4a-*`, `c4a-*`), in addition to T2A. For these series, the instances use the `ztl-<role>-arm64` image families. For the series that only support Hyperdisk (N4A, C4A, N4, C4, N4D, C4D):
   - the boot and data disks are `hyperdisk-balanced` instead of `pd-ssd`;
   - the Grafana data disk is 4 GB instead of 1 GB, the Hyperdisk minimum;

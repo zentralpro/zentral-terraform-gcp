@@ -1,7 +1,7 @@
 # see https://cloud.google.com/monitoring/alerts/policies-in-json#json-uptime
 
 resource "google_monitoring_uptime_check_config" "fqdn" {
-  display_name = "Zentral uptime check"
+  display_name = "${local.display_prefix} uptime check"
   timeout      = "10s"
   period       = "300s"
 
@@ -32,7 +32,7 @@ resource "google_monitoring_uptime_check_config" "fqdn" {
 }
 
 resource "google_monitoring_alert_policy" "uptime_check" {
-  display_name          = "Zentral uptime check failure"
+  display_name          = "${local.display_prefix} uptime check failure"
   combiner              = "OR"
   notification_channels = [for nc in google_monitoring_notification_channel.email : nc.id]
 

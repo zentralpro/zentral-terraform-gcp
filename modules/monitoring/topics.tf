@@ -1,12 +1,12 @@
 resource "google_monitoring_alert_policy" "topics" {
-  display_name          = "Zentral pub/sub topics failure"
+  display_name          = "${local.display_prefix} pub/sub topics failure"
   combiner              = "OR"
   notification_channels = [for nc in google_monitoring_notification_channel.email : nc.id]
 
   conditions {
     display_name = "Not enough events published to the Zentral topics"
     condition_threshold {
-      filter = "metric.type=\"pubsub.googleapis.com/topic/send_message_operation_count\" AND resource.type=\"pubsub_topic\" AND resource.label.topic_id = has_substring(\"events\")"
+      filter = "metric.type=\"pubsub.googleapis.com/topic/send_message_operation_count\" AND resource.type=\"pubsub_topic\" AND resource.label.topic_id = ${local.topic_id_filter}"
       aggregations {
         alignment_period     = "600s"
         per_series_aligner   = "ALIGN_RATE"

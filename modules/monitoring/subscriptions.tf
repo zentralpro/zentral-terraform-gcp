@@ -1,5 +1,5 @@
 resource "google_monitoring_alert_policy" "subscriptions" {
-  display_name          = "Zentral pub/sub subscriptions failure"
+  display_name          = "${local.display_prefix} pub/sub subscriptions failure"
   combiner              = "OR"
   notification_channels = [for nc in google_monitoring_notification_channel.email : nc.id]
 
