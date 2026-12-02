@@ -47,13 +47,3 @@ resource "google_pubsub_topic" "enriched_events" {
     ]
   }
 }
-
-moved {
-  from = google_project_iam_member.web_cloud_pubsub
-  to   = google_project_iam_member.web_cloud_pubsub[0]
-}
-
-moved {
-  from = google_project_iam_member.worker_cloud_pubsub
-  to   = google_project_iam_member.worker_cloud_pubsub[0]
-}

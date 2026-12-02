@@ -91,11 +91,6 @@ resource "google_project_iam_binding" "project" {
   members = local.service_discovery_members
 }
 
-moved {
-  from = google_project_iam_binding.project
-  to   = google_project_iam_binding.project[0]
-}
-
 # role with signBlob permission for signing GCS blob URLs
 resource "google_project_iam_custom_role" "gcs_signing" {
   role_id = "${local.custom_role_prefix}GCSSigning"
@@ -226,9 +221,4 @@ resource "google_project_iam_binding" "cloudsql-client" {
     "serviceAccount:${google_service_account.web.email}",
     "serviceAccount:${google_service_account.worker.email}"
   ]
-}
-
-moved {
-  from = google_project_iam_binding.cloudsql-client
-  to   = google_project_iam_binding.cloudsql-client[0]
 }

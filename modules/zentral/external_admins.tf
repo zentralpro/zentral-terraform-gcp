@@ -68,8 +68,3 @@ resource "google_project_iam_member" "external_admin_logs_view_accessor" {
   role     = "roles/logging.viewAccessor"
   member   = "user:${each.key}"
 }
-
-moved {
-  from = google_project_iam_custom_role.set_instance_metadata
-  to   = google_project_iam_custom_role.set_instance_metadata[0]
-}
