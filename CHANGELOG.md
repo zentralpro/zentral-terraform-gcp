@@ -9,6 +9,7 @@ Versions follow the git tags (`vX.Y.Z`). Changes before `v0.2.46` are only recor
 
 ### Added
 
+- `com.zentral.manifest.json`: what a deployment of these modules needs beside them, like in the Zentral repository: ztl_admin `0.1.222` and Zentral `v2026.5.29` in the images. Both are only needed for the config bucket and the namespaced deployments, which the notes say: a requirement cannot be conditional. Nothing reads this manifest yet.
 - `modules/project`: `namespace_tag_key = true` creates the `ztl-namespace` tag key of a project shared by namespaced deployments, and gives the tag admin and tag user roles to the `terraform-infra` service account. Its ID is the `namespace_tag_key` output. Default `false`: nothing changes.
 - `modules/zentral`: tenant-scoped IAM for the namespaced deployments, so that several of them can share a GCP project. A deployment in the default namespace is alone in its project and keeps its authoritative project-wide bindings: it plans no changes, apart from `moved` blocks. With a namespace:
   - every project-wide grant is a `google_project_iam_member`: no deployment removes the members of another one;

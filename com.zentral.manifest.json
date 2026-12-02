@@ -1,0 +1,18 @@
+{
+  "schema": "com.zentral.manifest/v1",
+  "requires": [
+    {
+      "kind": "wheel",
+      "repository": "https://github.com/zentralpro/ztl_admin",
+      "name": "ztl_admin",
+      "min_version": "0.1.222",
+      "note": "The ztl_admin of the images. Release 0.1.222 reads the configuration from the config bucket, which a namespaced deployment always uses and another deployment uses with config_bucket_enabled, and gives Zentral the prefix and the tags of the Pub/Sub subscriptions of a namespaced deployment. A deployment in the default namespace that keeps the project metadata still works with an older release."
+    },
+    {
+      "kind": "git",
+      "repository": "https://github.com/zentralopensource/zentral",
+      "min_ref": "v2026.5.29",
+      "note": "The Zentral of the images. Release v2026.5.29 creates the Pub/Sub subscriptions with the prefix and the tags of a namespaced deployment, which can only use the subscriptions tagged with its own value. A deployment in the default namespace still works with an older release."
+    }
+  ]
+}
