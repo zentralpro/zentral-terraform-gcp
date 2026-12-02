@@ -225,6 +225,18 @@ variable "monitoring_instance_disk_size" {
   default = 20
 }
 
+variable "monitoring_prometheus_data_disk_snapshot" {
+  description = "Snapshot to create the Prometheus data disk from, for example when moving the monitoring instance to a Hyperdisk machine series (N4A, C4A, …). Only used when the disk is created."
+  type        = string
+  default     = null
+}
+
+variable "monitoring_grafana_data_disk_snapshot" {
+  description = "Snapshot to create the Grafana data disk from, for example when moving the monitoring instance to a Hyperdisk machine series (N4A, C4A, …). Only used when the disk is created."
+  type        = string
+  default     = null
+}
+
 variable "vault_instance_count" {
   default = 0
   validation {

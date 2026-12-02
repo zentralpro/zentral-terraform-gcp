@@ -4,9 +4,10 @@ resource "google_monitoring_alert_policy" "vm_disk_utilization" {
   notification_channels = [for nc in google_monitoring_notification_channel.email : nc.id]
 
   conditions {
+    # root partition: /dev/sda1 on SCSI disks, /dev/nvme0n1p1 on NVMe disks (Hyperdisk machine series)
     display_name = "VM Instance - Disk utilization"
     condition_threshold {
-      filter     = "resource.type = \"gce_instance\" AND metric.type = \"agent.googleapis.com/disk/percent_used\" AND (metric.labels.state = \"free\" AND metric.labels.device = \"/dev/sda1\")"
+      filter     = "resource.type = \"gce_instance\" AND metric.type = \"agent.googleapis.com/disk/percent_used\" AND (metric.labels.state = \"free\" AND metric.labels.device = one_of(\"/dev/sda1\", \"/dev/nvme0n1p1\"))"
       duration   = "0s"
       comparison = "COMPARISON_LT"
       aggregations {
