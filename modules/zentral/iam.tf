@@ -32,14 +32,36 @@ resource "google_service_account" "worker" {
 }
 
 #
-# Role for service discovery with bindings to the clickhouse, monitoring, web, worker SAs
+# Project-wide roles
+#
+# A deployment in the default namespace is alone in its project: its project-wide roles are
+# authoritative google_project_iam_binding resources, like before. The namespaced deployments
+# share their project: each one adds its members with google_project_iam_member resources, and
+# only gets the roles it needs, scoped when the service supports it (see tenant_iam.tf).
+#
+
+locals {
+  project_iam_binding_count = local.namespaced ? 0 : 1
+}
+
+#
+# Role for service discovery
+#
+# Without a config bucket, ztl_admin lists the project resources to find the instances, Cloud SQL,
+# Redis and the buckets. With a config bucket, Terraform writes them in parameters.json, and only
+# the monitoring instance lists the instances, for the Prometheus gce_sd_configs and the worker
+# ports. compute.instances.list cannot be scoped: a list is not checked against the instances.
+# The worker ports are read with compute.instances.getGuestAttributes, scoped to the worker
+# instances of the deployment by name, see tenant_iam.tf.
 #
 
 # role with limited permissions for service discovery in the project
 resource "google_project_iam_custom_role" "service-discovery" {
   role_id = "${local.custom_role_prefix}ServiceDiscovery"
   title   = "${local.display_prefix} service discovery role"
-  permissions = [
+  permissions = local.config_bucket_enabled ? [
+    "compute.instances.list",
+    ] : [
     "compute.instances.list",
     "compute.instances.getGuestAttributes", # Prometheus ports of the workers
     "compute.zones.list",
@@ -49,17 +71,29 @@ resource "google_project_iam_custom_role" "service-discovery" {
   ]
 }
 
+locals {
+  service_discovery_members = local.config_bucket_enabled ? [
+    "serviceAccount:${google_service_account.monitoring.email}",
+    ] : compact([
+      var.clickhouse_instance_count > 0 ? "serviceAccount:${google_service_account.clickhouse[0].email}" : "",
+      "serviceAccount:${google_service_account.monitoring.email}",
+      "serviceAccount:${google_service_account.web.email}",
+      "serviceAccount:${google_service_account.worker.email}"
+  ])
+}
+
 # bind the role to the instance service accounts
 resource "google_project_iam_binding" "project" {
+  count   = local.project_iam_binding_count
   project = data.google_client_config.current.project
   role    = google_project_iam_custom_role.service-discovery.id
 
-  members = compact([
-    var.clickhouse_instance_count > 0 ? "serviceAccount:${google_service_account.clickhouse[0].email}" : "",
-    "serviceAccount:${google_service_account.monitoring.email}",
-    "serviceAccount:${google_service_account.web.email}",
-    "serviceAccount:${google_service_account.worker.email}"
-  ])
+  members = local.service_discovery_members
+}
+
+moved {
+  from = google_project_iam_binding.project
+  to   = google_project_iam_binding.project[0]
 }
 
 # role with signBlob permission for signing GCS blob URLs
@@ -96,7 +130,7 @@ data "google_iam_role" "log-writer" {
 
 # assign logging.logWriter role to the service accounts who need it
 resource "google_project_iam_binding" "logging" {
-  count   = 1 # TODO refactor
+  count   = local.project_iam_binding_count
   project = data.google_client_config.current.project
   role    = data.google_iam_role.log-writer.id
 
@@ -115,7 +149,7 @@ data "google_iam_role" "metric-writer" {
 
 # assign monitoring.metricWriter role to the service accounts who need it
 resource "google_project_iam_binding" "monitoring" {
-  count   = 1 # TODO refactor
+  count   = local.project_iam_binding_count
   project = data.google_client_config.current.project
   role    = data.google_iam_role.metric-writer.id
 
@@ -134,7 +168,7 @@ data "google_iam_role" "monitoring-viewer" {
 
 # assign monitoring.viewer role to the service accounts who need it
 resource "google_project_iam_binding" "monitoring-viewer" {
-  count   = 1 # TODO refactor
+  count   = local.project_iam_binding_count
   project = data.google_client_config.current.project
   role    = data.google_iam_role.monitoring-viewer.id
 
@@ -151,7 +185,7 @@ data "google_iam_role" "logging-view-accessor" {
 
 # assign monitoring.viewer role to the service accounts who need it
 resource "google_project_iam_binding" "logging-view-accessor" {
-  count   = 1 # TODO refactor
+  count   = local.project_iam_binding_count
   project = data.google_client_config.current.project
   role    = data.google_iam_role.logging-view-accessor.id
 
@@ -168,7 +202,7 @@ data "google_iam_role" "logging-viewer" {
 
 # assign monitoring.viewer role to the service accounts who need it
 resource "google_project_iam_binding" "logging-viewer" {
-  count   = 1 # TODO refactor
+  count   = local.project_iam_binding_count
   project = data.google_client_config.current.project
   role    = data.google_iam_role.logging-viewer.id
 
@@ -184,6 +218,7 @@ data "google_iam_role" "cloudsql-client" {
 
 # assign cloudsql.client role to the service accounts who need it
 resource "google_project_iam_binding" "cloudsql-client" {
+  count   = local.project_iam_binding_count
   project = data.google_client_config.current.project
   role    = data.google_iam_role.cloudsql-client.id
 
@@ -191,4 +226,9 @@ resource "google_project_iam_binding" "cloudsql-client" {
     "serviceAccount:${google_service_account.web.email}",
     "serviceAccount:${google_service_account.worker.email}"
   ]
+}
+
+moved {
+  from = google_project_iam_binding.cloudsql-client
+  to   = google_project_iam_binding.cloudsql-client[0]
 }

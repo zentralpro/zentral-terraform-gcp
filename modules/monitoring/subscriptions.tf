@@ -6,7 +6,7 @@ resource "google_monitoring_alert_policy" "subscriptions" {
   conditions {
     display_name = "Zentral subscription filling up"
     condition_threshold {
-      filter     = "metric.type=\"pubsub.googleapis.com/subscription/num_undelivered_messages\" AND resource.type=\"pubsub_subscription\" AND resource.label.subscription_id = ends_with(\"-subscription\")"
+      filter     = "metric.type=\"pubsub.googleapis.com/subscription/num_undelivered_messages\" AND resource.type=\"pubsub_subscription\" AND resource.label.subscription_id = ${local.subscription_id_filter}"
       duration   = "600s"
       comparison = "COMPARISON_GT"
       aggregations {
@@ -24,7 +24,7 @@ resource "google_monitoring_alert_policy" "subscriptions" {
   conditions {
     display_name = "Zentral subscription oldest message too old"
     condition_threshold {
-      filter     = "metric.type=\"pubsub.googleapis.com/subscription/oldest_unacked_message_age\" AND resource.type=\"pubsub_subscription\" AND resource.label.subscription_id = ends_with(\"-subscription\")"
+      filter     = "metric.type=\"pubsub.googleapis.com/subscription/oldest_unacked_message_age\" AND resource.type=\"pubsub_subscription\" AND resource.label.subscription_id = ${local.subscription_id_filter}"
       duration   = "600s"
       comparison = "COMPARISON_GT"
       aggregations {

@@ -12,6 +12,14 @@ variable "subnetwork_name" {
 variable "external_admins" {
   type    = list(string)
   default = []
+
+  # Their roles are project-wide (set the metadata of any instance, see all the instances, open
+  # an IAP tunnel to any instance): in a project shared by namespaced deployments, they would
+  # have access to all of them. Give the operators access at the project level instead.
+  validation {
+    condition     = var.namespace == "ztl" || length(var.external_admins) == 0
+    error_message = "A namespaced deployment cannot have external admins: their roles are project-wide."
+  }
 }
 
 # web instances managed instance group target size
@@ -455,4 +463,15 @@ variable "config_bucket_prefix" {
     condition     = var.config_bucket_name == "" || var.config_bucket_prefix != ""
     error_message = "A deployment in an existing config bucket needs a config_bucket_prefix."
   }
+}
+
+variable "pubsub_event_store_subscriptions" {
+  description = <<EOT
+Namespaced deployments only. Slug → ack deadline in seconds of the Zentral event stores, for their
+<namespace>-<slug>-store-enriched-events-subscription Pub/Sub subscriptions: Terraform creates the
+subscriptions of the namespaced deployments. 60 for the stores with a batch size > 1, 10 otherwise.
+EOT
+  type        = map(number)
+  default     = {}
+  nullable    = false
 }

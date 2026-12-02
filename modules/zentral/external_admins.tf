@@ -1,6 +1,8 @@
 # create custom role to give the compute.instances.setMetadata
 # permission to the external admins, for the SSH key
 resource "google_project_iam_custom_role" "set_instance_metadata" {
+  # a namespaced deployment has no external admins, see the external_admins variable
+  count       = local.namespaced ? 0 : 1
   role_id     = "${local.custom_role_prefix}SetInstanceMetadata"
   title       = "${local.display_prefix} set instance metadata (for SSH)"
   permissions = ["compute.instances.setMetadata"]
@@ -10,7 +12,7 @@ resource "google_project_iam_custom_role" "set_instance_metadata" {
 resource "google_project_iam_member" "external_admin_set_instance_metadata" {
   for_each = toset(var.external_admins)
   project  = data.google_client_config.current.project
-  role     = google_project_iam_custom_role.set_instance_metadata.id
+  role     = google_project_iam_custom_role.set_instance_metadata[0].id
   member   = "user:${each.key}"
 }
 
@@ -65,4 +67,9 @@ resource "google_project_iam_member" "external_admin_logs_view_accessor" {
   project  = data.google_client_config.current.project
   role     = "roles/logging.viewAccessor"
   member   = "user:${each.key}"
+}
+
+moved {
+  from = google_project_iam_custom_role.set_instance_metadata
+  to   = google_project_iam_custom_role.set_instance_metadata[0]
 }
