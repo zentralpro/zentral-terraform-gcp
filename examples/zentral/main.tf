@@ -179,19 +179,6 @@ module "zentral" {
   # Image ID. Change this if you want to pin a version. Highest priority.
   # worker_image_id = "LATEST"
 
-  # Elasticsearch + Kibana
-  # set ek_instance_count to 0 to remove all the resources
-  # required to maintain the Elasticsearch event store.
-  # ek_instance_count = 1
-  # 1 ⨉ vCPU, 5GB
-  # ek_machine_type = "custom-1-5120"
-  # Image. Change this if you want to pin a version
-  # ek_image = "LATEST"
-  # Image ID. Change this if you want to pin a version. Highest priority.
-  # ek_image_id = "LATEST"
-  # Data disk size, in GB
-  # ek_data_disk_size = 30
-
   # DB: 1 ⨉ vCPU, 3.75GB (to unlock the 100 connections)
   # db_tier = db-custom-1-3840
   # db_version = "POSTGRES_15"
@@ -202,6 +189,16 @@ module "zentral" {
   # monitoring_image = "LATEST"
   # Image ID. Change this if you want to pin a version. Highest priority.
   # monitoring_image_id = "LATEST"
+
+  # ClickHouse event store, also provisioned in cfg/base.json. arm64 only: t2a, c4a or n4a.
+  clickhouse_instance_count = 1
+  # clickhouse_machine_type = "n4a-standard-1"
+  # Image. Change this if you want to pin a version
+  # clickhouse_image = "LATEST"
+  # Image ID. Change this if you want to pin a version. Highest priority.
+  # clickhouse_image_id = "LATEST"
+  # Data disk size, in GB
+  # clickhouse_data_disk_size = 100
 
 
   #############

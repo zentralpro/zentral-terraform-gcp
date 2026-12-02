@@ -204,41 +204,6 @@ resource "google_secret_manager_secret_version" "metrics_bearer_token" {
 }
 
 #
-# ek_private_key: private key for the ek service account
-# needed by elasticsearch to access the bucket
-#
-
-# ek_private_key secret
-resource "google_secret_manager_secret" "ek_private_key" {
-  count     = var.ek_instance_count > 0 ? 1 : 0
-  secret_id = "${local.prefix}-ek-private-key"
-  labels    = local.namespace_only_labels
-
-  replication {
-    user_managed {
-      replicas {
-        location = data.google_client_config.current.region
-      }
-    }
-  }
-}
-
-# ek_private_key read access for ek service account
-resource "google_secret_manager_secret_iam_member" "ek_private_key" {
-  count     = var.ek_instance_count > 0 ? 1 : 0
-  secret_id = google_secret_manager_secret.ek_private_key[0].secret_id
-  role      = "roles/secretmanager.secretAccessor"
-  member    = "serviceAccount:${google_service_account.ek[0].email}"
-}
-
-# ek_private_key value
-resource "google_secret_manager_secret_version" "ek_private_key" {
-  count       = var.ek_instance_count > 0 ? 1 : 0
-  secret      = google_secret_manager_secret.ek_private_key[0].id
-  secret_data = base64decode(google_service_account_key.ek[0].private_key)
-}
-
-#
 # geolite2_license_key: api key for the geolite2 DB updates
 #
 
@@ -402,14 +367,6 @@ resource "google_secret_manager_secret" "smtp_relay_password" {
   }
 }
 
-# smtp_relay_password read access for ek service accounts
-resource "google_secret_manager_secret_iam_member" "smtp_relay_password_ek" {
-  count     = var.ek_instance_count > 0 ? 1 : 0
-  secret_id = google_secret_manager_secret.smtp_relay_password.secret_id
-  role      = "roles/secretmanager.secretAccessor"
-  member    = "serviceAccount:${google_service_account.ek[0].email}"
-}
-
 # smtp_relay_password read access for clickhouse service accounts
 resource "google_secret_manager_secret_iam_member" "smtp_relay_password_clickhouse" {
   count     = local.clickhouse_count
@@ -423,14 +380,6 @@ resource "google_secret_manager_secret_iam_member" "smtp_relay_password_monitori
   secret_id = google_secret_manager_secret.smtp_relay_password.secret_id
   role      = "roles/secretmanager.secretAccessor"
   member    = "serviceAccount:${google_service_account.monitoring.email}"
-}
-
-# smtp_relay_password read access for vault service accounts
-resource "google_secret_manager_secret_iam_member" "smtp_relay_password_vault" {
-  count     = var.vault_instance_count > 0 ? 1 : 0
-  secret_id = google_secret_manager_secret.smtp_relay_password.secret_id
-  role      = "roles/secretmanager.secretAccessor"
-  member    = "serviceAccount:${google_service_account.vault[0].email}"
 }
 
 # smtp_relay_password read access for web service accounts
@@ -471,14 +420,6 @@ resource "google_secret_manager_secret" "crowdstrike_cid" {
   }
 }
 
-# crowdstrike_cid read access for ek service accounts
-resource "google_secret_manager_secret_iam_member" "crowdstrike_cid_ek" {
-  count     = var.ek_instance_count > 0 ? 1 : 0
-  secret_id = google_secret_manager_secret.crowdstrike_cid.secret_id
-  role      = "roles/secretmanager.secretAccessor"
-  member    = "serviceAccount:${google_service_account.ek[0].email}"
-}
-
 # crowdstrike_cid read access for clickhouse service accounts
 resource "google_secret_manager_secret_iam_member" "crowdstrike_cid_clickhouse" {
   count     = local.clickhouse_count
@@ -492,14 +433,6 @@ resource "google_secret_manager_secret_iam_member" "crowdstrike_cid_monitoring" 
   secret_id = google_secret_manager_secret.crowdstrike_cid.secret_id
   role      = "roles/secretmanager.secretAccessor"
   member    = "serviceAccount:${google_service_account.monitoring.email}"
-}
-
-# crowdstrike_cid read access for vault service accounts
-resource "google_secret_manager_secret_iam_member" "crowdstrike_cid_vault" {
-  count     = var.vault_instance_count > 0 ? 1 : 0
-  secret_id = google_secret_manager_secret.crowdstrike_cid.secret_id
-  role      = "roles/secretmanager.secretAccessor"
-  member    = "serviceAccount:${google_service_account.vault[0].email}"
 }
 
 # crowdstrike_cid read access for web service accounts
@@ -540,14 +473,6 @@ resource "google_secret_manager_secret" "nessus_key" {
   }
 }
 
-# nessus_key read access for ek service accounts
-resource "google_secret_manager_secret_iam_member" "nessus_key_ek" {
-  count     = var.ek_instance_count > 0 ? 1 : 0
-  secret_id = google_secret_manager_secret.nessus_key.secret_id
-  role      = "roles/secretmanager.secretAccessor"
-  member    = "serviceAccount:${google_service_account.ek[0].email}"
-}
-
 # nessus_key read access for clickhouse service accounts
 resource "google_secret_manager_secret_iam_member" "nessus_key_clickhouse" {
   count     = local.clickhouse_count
@@ -561,14 +486,6 @@ resource "google_secret_manager_secret_iam_member" "nessus_key_monitoring" {
   secret_id = google_secret_manager_secret.nessus_key.secret_id
   role      = "roles/secretmanager.secretAccessor"
   member    = "serviceAccount:${google_service_account.monitoring.email}"
-}
-
-# nessus_key read access for vault service accounts
-resource "google_secret_manager_secret_iam_member" "nessus_key_vault" {
-  count     = var.vault_instance_count > 0 ? 1 : 0
-  secret_id = google_secret_manager_secret.nessus_key.secret_id
-  role      = "roles/secretmanager.secretAccessor"
-  member    = "serviceAccount:${google_service_account.vault[0].email}"
 }
 
 # nessus_key read access for web service accounts

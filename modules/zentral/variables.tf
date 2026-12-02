@@ -173,34 +173,6 @@ variable "worker_instance_disk_size" {
   default = 20
 }
 
-variable "ek_instance_count" {
-  default = 1
-  validation {
-    condition     = var.ek_instance_count >= 0 && var.ek_instance_count <= 1
-    error_message = "The number of ek instances must be 0 or 1."
-  }
-}
-
-variable "ek_image" {
-  default = "LATEST"
-}
-
-variable "ek_image_id" {
-  default = "LATEST"
-}
-
-variable "ek_machine_type" {
-  default = "t2d-standard-2"
-}
-
-variable "ek_data_disk_size" {
-  default = 30
-}
-
-variable "ek_instance_disk_size" {
-  default = 20
-}
-
 variable "db_tier" {
   default = "db-custom-1-3840"
 }
@@ -249,30 +221,6 @@ variable "monitoring_grafana_data_disk_snapshot" {
   description = "Snapshot to create the Grafana data disk from, for example when moving the monitoring instance to a Hyperdisk machine series (N4A, C4A, …). Only used when the disk is created."
   type        = string
   default     = null
-}
-
-variable "vault_instance_count" {
-  default = 0
-  validation {
-    condition     = var.vault_instance_count >= 0 && var.vault_instance_count <= 1
-    error_message = "The number of ek instances must be 0 or 1."
-  }
-}
-
-variable "vault_image" {
-  default = "LATEST"
-}
-
-variable "vault_image_id" {
-  default = "LATEST"
-}
-
-variable "vault_machine_type" {
-  default = "t2d-standard-1"
-}
-
-variable "vault_instance_disk_size" {
-  default = 20
 }
 
 # ClickHouse
@@ -437,11 +385,11 @@ variable "namespace" {
 Namespace of the deployment: the prefix of the resource names, like the name of the AWS zentral_ec2
 module. "t-<tenant namespace>" for the SaaS tenants, to run several of them in the same GCP project.
 The default, "ztl", keeps the historical names. 3 to 11 lowercase letters, digits or dashes,
-starting with a letter, so that all the names fit: at least 3 for the service account IDs
-(<namespace>-ek, 6 characters minimum), at most 11 for the instance template name prefixes
-(<namespace>-worker-instance-template-, 37 characters before the provider shortens the suffix).
-Not "goog…" nor "…google…", which the bucket names do not accept. Set it only when the deployment is
-created: changing it re-creates all the resources.
+starting with a letter, so that all the names fit: at least 3, which keeps the shortest service
+account ID, <namespace>-web, above the 6-character minimum, and at most 11 for the instance template
+name prefixes (<namespace>-worker-instance-template-, 37 characters before the provider shortens the
+suffix). Not "goog…" nor "…google…", which the bucket names do not accept. Set it only when the
+deployment is created: changing it re-creates all the resources.
 EOT
   type        = string
   default     = "ztl"
@@ -454,12 +402,6 @@ EOT
       && !strcontains(var.namespace, "google")
     )
     error_message = "The namespace must be 3 to 11 lowercase letters, digits or dashes, starting with a letter and not ending with a dash, and must not start with \"goog\" or contain \"google\" (bucket names)."
-  }
-
-  # Vault is about to be removed from the modules, so its resources are not namespaced
-  validation {
-    condition     = var.namespace == "ztl" || var.vault_instance_count == 0
-    error_message = "A namespaced deployment cannot have a Vault instance: set vault_instance_count = 0, or keep the default namespace."
   }
 
   # The certbot cloud function writes the project metadata, with a project-wide role, and needs the

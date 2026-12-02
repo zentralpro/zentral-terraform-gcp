@@ -92,36 +92,6 @@ resource "google_compute_firewall" "allow-worker-mig-health-checks" {
   target_tags = ["worker"]
 }
 
-# allow connections from the web instances to the elastic instances
-resource "google_compute_firewall" "allow-elastic" {
-  name        = "${local.firewall_prefix}allow-elastic"
-  description = "Allow 9200 to 'elastic' tagged instances"
-  network     = google_compute_network.zentral.name
-
-  allow {
-    protocol = "tcp"
-    ports    = ["9200"]
-  }
-
-  source_tags = ["monitoring", "web", "worker"]
-  target_tags = ["elastic"]
-}
-
-# allow connections from the web instances to the kibana instances
-resource "google_compute_firewall" "allow-kibana" {
-  name        = "${local.firewall_prefix}allow-kibana"
-  description = "Allow 5601 from 'web' to 'kibana' tagged instances"
-  network     = google_compute_network.zentral.name
-
-  allow {
-    protocol = "tcp"
-    ports    = ["5601"]
-  }
-
-  source_tags = ["web"]
-  target_tags = ["elastic"]
-}
-
 # allow prometheus scraping
 resource "google_compute_firewall" "allow-prometheus-scraping" {
   name        = "${local.firewall_prefix}allow-prometheus-scraping"
@@ -167,20 +137,4 @@ resource "google_compute_firewall" "allow-worker-grafana" {
 
   source_tags = ["worker"]
   target_tags = ["monitoring"]
-}
-
-# allow connections from the web instances to the vault instances
-resource "google_compute_firewall" "allow-web-vault" {
-  name        = "${local.firewall_prefix}allow-web-vault"
-  description = "Allow 8200 from 'web' to 'vault'"
-
-  network = google_compute_network.zentral.name
-
-  allow {
-    protocol = "tcp"
-    ports    = ["8200"]
-  }
-
-  source_tags = ["web"]
-  target_tags = ["vault"]
 }

@@ -97,9 +97,10 @@ resource "google_compute_project_metadata_item" "geolite2_account_id" {
   value = var.geolite2_account_id
 }
 
+# The ek instance is no longer managed here, but ztl_admin still requires this key.
 resource "google_compute_project_metadata_item" "ek_instance_count" {
   key   = "${local.metadata_key_prefix}ek_instance_count"
-  value = var.ek_instance_count
+  value = "0"
 }
 
 # VmDnsSetting is a project setting, for the deployment that owns the project. A namespaced

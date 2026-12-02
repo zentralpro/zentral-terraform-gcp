@@ -1,22 +1,4 @@
 #
-# SA for ek instances with PK
-#
-
-# service account for the ek instances
-resource "google_service_account" "ek" {
-  count        = var.ek_instance_count > 0 ? 1 : 0
-  account_id   = local.service_account_ids.ek
-  display_name = "${local.display_prefix} ek service account"
-  description  = "Service account for the zentral ek instances"
-}
-
-# the ek service account needs a private key for the elasticsearch repository
-resource "google_service_account_key" "ek" {
-  count              = var.ek_instance_count > 0 ? 1 : 0
-  service_account_id = google_service_account.ek[0].name
-}
-
-#
 # SA for monitoring instance
 #
 
@@ -25,19 +7,6 @@ resource "google_service_account" "monitoring" {
   account_id   = local.service_account_ids.monitoring
   display_name = "${local.display_prefix} monitoring service account"
   description  = "Service account for the zentral monitoring instance"
-}
-
-#
-# SA for Vault instance
-#
-
-# service account for the Vault instances
-resource "google_service_account" "vault" {
-  count = var.vault_instance_count > 0 ? 1 : 0
-
-  account_id   = "ztl-vault-service-account"
-  display_name = "Zentral Vault service account"
-  description  = "Service account for the zentral Vault instance"
 }
 
 #
@@ -63,7 +32,7 @@ resource "google_service_account" "worker" {
 }
 
 #
-# Role for service discovery with bindings to ek, monitoring, vault, web, work SAs
+# Role for service discovery with bindings to the clickhouse, monitoring, web, worker SAs
 #
 
 # role with limited permissions for service discovery in the project
@@ -87,9 +56,7 @@ resource "google_project_iam_binding" "project" {
 
   members = compact([
     var.clickhouse_instance_count > 0 ? "serviceAccount:${google_service_account.clickhouse[0].email}" : "",
-    var.ek_instance_count > 0 ? "serviceAccount:${google_service_account.ek[0].email}" : "",
     "serviceAccount:${google_service_account.monitoring.email}",
-    var.vault_instance_count > 0 ? "serviceAccount:${google_service_account.vault[0].email}" : "",
     "serviceAccount:${google_service_account.web.email}",
     "serviceAccount:${google_service_account.worker.email}"
   ])
@@ -135,9 +102,7 @@ resource "google_project_iam_binding" "logging" {
 
   members = compact([
     var.clickhouse_instance_count > 0 ? "serviceAccount:${google_service_account.clickhouse[0].email}" : "",
-    var.ek_instance_count > 0 ? "serviceAccount:${google_service_account.ek[0].email}" : "",
     "serviceAccount:${google_service_account.monitoring.email}",
-    var.vault_instance_count > 0 ? "serviceAccount:${google_service_account.vault[0].email}" : "",
     "serviceAccount:${google_service_account.web.email}",
     "serviceAccount:${google_service_account.worker.email}"
   ])
@@ -156,9 +121,7 @@ resource "google_project_iam_binding" "monitoring" {
 
   members = compact([
     var.clickhouse_instance_count > 0 ? "serviceAccount:${google_service_account.clickhouse[0].email}" : "",
-    var.ek_instance_count > 0 ? "serviceAccount:${google_service_account.ek[0].email}" : "",
     "serviceAccount:${google_service_account.monitoring.email}",
-    var.vault_instance_count > 0 ? "serviceAccount:${google_service_account.vault[0].email}" : "",
     "serviceAccount:${google_service_account.web.email}",
     "serviceAccount:${google_service_account.worker.email}"
   ])
@@ -227,32 +190,5 @@ resource "google_project_iam_binding" "cloudsql-client" {
   members = [
     "serviceAccount:${google_service_account.web.email}",
     "serviceAccount:${google_service_account.worker.email}"
-  ]
-}
-
-# role with limited permissions for the GCE Vault authentication and the project metadata updates (CA chains)
-resource "google_project_iam_custom_role" "vault" {
-  count = var.vault_instance_count > 0 ? 1 : 0
-
-  role_id = "ztlVault"
-  title   = "Zentral role to allow the Vault instance to verify GCE auth"
-  permissions = [
-    "compute.instances.get",                      # For the GCE auth
-    "iam.serviceAccounts.get",                    # For the GCE auth
-    "compute.projects.get",                       # For ztl_admin / vault / auto_cachain
-    "compute.projects.setCommonInstanceMetadata", # For ztl_admin / vault / auto_cachain
-    "iam.serviceAccounts.actAs",                  # For ztl_admin / vault / auto_cachain
-    "compute.globalOperations.get",               # For ztl_admin / vault / auto_cachain
-  ]
-}
-
-# bind the role to the vault instance service account
-resource "google_project_iam_binding" "vault" {
-  count   = var.vault_instance_count > 0 ? 1 : 0
-  project = data.google_client_config.current.project
-
-  role = google_project_iam_custom_role.vault[0].id
-  members = [
-    "serviceAccount:${google_service_account.vault[0].email}"
   ]
 }

@@ -59,13 +59,6 @@ resource "google_service_account_iam_member" "external_admin_clickhouse" {
   member             = "user:${each.key}"
 }
 
-resource "google_service_account_iam_member" "external_admin_ek" {
-  for_each           = var.ek_instance_count > 0 ? toset(var.external_admins) : toset([])
-  service_account_id = google_service_account.ek[0].name
-  role               = "roles/iam.serviceAccountUser"
-  member             = "user:${each.key}"
-}
-
 # add each external admin to the logs view accessor role
 resource "google_project_iam_member" "external_admin_logs_view_accessor" {
   for_each = toset(var.external_admins)

@@ -25,13 +25,8 @@
 # and the resources that support labels get a "ztl-namespace" label, like the ZentralNamespace
 # tag on AWS. The default deployment gets no label, to keep planning no changes.
 #
-# Vault is not namespaced: it is about to be removed, and a namespace cannot be set with a Vault
-# instance (see the namespace variable). Only the always-created parts are namespaced: the
-# *_vault_kms_unseal_* project metadata keys ("UNDEFINED", read by ztl_admin) and the
-# allow-web-vault firewall rule of the vpc module.
-#
-# The certbot cloud function cannot be set with a namespace either (see the namespace variable):
-# it writes the project metadata with a project-wide role, and needs the App Engine application of
+# The certbot cloud function cannot be set with a namespace (see the namespace variable): it
+# writes the project metadata with a project-wide role, and needs the App Engine application of
 # the project. It will be redone when the project metadata moves to a bucket.
 #
 
@@ -61,7 +56,7 @@ locals {
 
   # service account IDs (6 to 30 characters)
   service_account_ids = {
-    for role in ["certbot", "clickhouse", "ek", "monitoring", "web", "worker"] :
+    for role in ["certbot", "clickhouse", "monitoring", "web", "worker"] :
     role => local.namespaced ? "${var.namespace}-${role}" : "ztl-${role}-service-account"
   }
 

@@ -29,31 +29,6 @@ resource "google_storage_bucket_iam_member" "zentral-bucket-worker-service-accou
 }
 
 #
-# Elasticsearch
-#
-
-# bucket for the elasticsearch backups
-resource "google_storage_bucket" "elastic" {
-  count = var.ek_instance_count > 0 ? 1 : 0
-  name  = "${local.prefix}-elastic-${data.google_client_config.current.project}"
-  labels = merge({
-    usage = "elastic"
-  }, local.namespace_labels)
-  location                    = data.google_client_config.current.region
-  storage_class               = "REGIONAL"
-  uniform_bucket_level_access = true
-  force_destroy               = var.destroy_all_resources
-}
-
-# allow the ek service account RW access to the elactic bucket
-resource "google_storage_bucket_iam_member" "elastic-bucket-service-account" {
-  count  = var.ek_instance_count > 0 ? 1 : 0
-  bucket = google_storage_bucket.elastic[0].name
-  role   = "roles/storage.admin"
-  member = "serviceAccount:${google_service_account.ek[0].email}"
-}
-
-#
 # dist
 #
 
@@ -67,14 +42,6 @@ resource "google_storage_bucket" "dist" {
   storage_class               = "REGIONAL"
   uniform_bucket_level_access = true
   force_destroy               = var.destroy_all_resources
-}
-
-# allow the ek service account R access to the dist bucket
-resource "google_storage_bucket_iam_member" "dist-bucket-ek-service-account" {
-  count  = var.ek_instance_count > 0 ? 1 : 0
-  bucket = google_storage_bucket.dist.name
-  role   = "roles/storage.objectViewer"
-  member = "serviceAccount:${google_service_account.ek[0].email}"
 }
 
 # allow the monitoring service account R access to the dist bucket

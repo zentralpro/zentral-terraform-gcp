@@ -47,13 +47,6 @@ moved {
   to   = google_project_iam_member.terraform_infra
 }
 
-resource "google_project_iam_member" "terraform_es" {
-  count   = var.add_required_es_roles ? 1 : 0
-  project = google_project.this.project_id
-  role    = "roles/iam.serviceAccountKeyAdmin"
-  member  = "serviceAccount:${google_service_account.terraform_infra.email}"
-}
-
 # service account for terraform / config
 
 resource "google_service_account" "terraform_config" {

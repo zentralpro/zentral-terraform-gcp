@@ -10,9 +10,7 @@ locals {
 
   machine_types = {
     clickhouse = var.clickhouse_machine_type
-    ek         = var.ek_machine_type
     monitoring = var.monitoring_machine_type
-    vault      = var.vault_machine_type
     web        = var.web_machine_type
     worker     = var.worker_machine_type
   }

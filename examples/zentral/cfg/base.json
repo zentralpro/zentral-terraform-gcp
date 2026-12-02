@@ -4,16 +4,24 @@
     "MEDIA_ROOT": "/var/lib/zentral/media/",
     "STATIC_ROOT": "/var/lib/zentral/static/"
   },
-  "stores": {
-    "elasticsearch": {
-      "backend": "zentral.core.stores.backends.elasticsearch",
-      "index": "zentral-events",
-      "frontend": true,
-      "kibana_index_pattern_uuid": "zentral-events-index-pattern"
-    }
-  },
+  "stores": {},
   "actions": {},
   "apps": {
+    "zentral.core.stores": {
+      "provisioning": {
+        "stores": {
+          "clickhouse": {
+            "name": "ClickHouse",
+            "backend": "CLICKHOUSE",
+            "admin_console": true,
+            "clickhouse_kwargs": {
+              "ttl_days": 90,
+              "batch_size": 100
+            }
+          }
+        }
+      }
+    },
     "zentral.contrib.inventory": {
       "clients": [],
       "exporters": [
