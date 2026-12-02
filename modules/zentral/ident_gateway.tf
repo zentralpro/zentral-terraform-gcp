@@ -7,7 +7,7 @@ locals {
 #
 
 resource "google_compute_project_metadata_item" "ident_gateway_config_json" {
-  key   = "zentral_ident_gateway_config_json"
+  key   = "${local.metadata_key_prefix}ident_gateway_config_json"
   value = var.ident_gateway_config_json
 }
 
@@ -23,7 +23,8 @@ resource "random_password" "ident_gateway_challenge" {
 resource "google_secret_manager_secret" "ident_gateway_challenge" {
   count = local.configure_igw ? 1 : 0
 
-  secret_id = "ztl-ident-gateway-challenge"
+  secret_id = "${local.prefix}-ident-gateway-challenge"
+  labels    = local.namespace_only_labels
 
   replication {
     user_managed {
@@ -83,7 +84,8 @@ resource "tls_self_signed_cert" "igw_ra" {
 resource "google_secret_manager_secret" "igw_ra_privkey" {
   count = local.configure_igw ? 1 : 0
 
-  secret_id = "ztl-igw-ra-privkey"
+  secret_id = "${local.prefix}-igw-ra-privkey"
+  labels    = local.namespace_only_labels
 
   replication {
     user_managed {
@@ -114,6 +116,6 @@ resource "google_secret_manager_secret_version" "igw_ra_privkey" {
 # Project metadata
 
 resource "google_compute_project_metadata_item" "igw_ra_cert" {
-  key   = "zentral_igw_ra_cert"
+  key   = "${local.metadata_key_prefix}igw_ra_cert"
   value = length(tls_self_signed_cert.igw_ra) > 0 ? tls_self_signed_cert.igw_ra[0].cert_pem : "UNDEFINED"
 }

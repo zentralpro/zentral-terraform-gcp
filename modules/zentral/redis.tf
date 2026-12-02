@@ -1,5 +1,6 @@
 resource "google_redis_instance" "cache" {
-  name           = "ztl-redis"
+  name           = "${local.prefix}-redis"
+  labels         = local.namespace_only_labels
   memory_size_gb = 1
 
   redis_version = "REDIS_5_0"

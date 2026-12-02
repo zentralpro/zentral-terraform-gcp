@@ -11,7 +11,8 @@ resource "google_project_iam_member" "worker_cloud_pubsub" {
 }
 
 resource "google_pubsub_topic" "raw_events" {
-  name = "ztl-raw-events-topic"
+  name   = "${local.prefix}-raw-events-topic"
+  labels = local.namespace_only_labels
 
   message_storage_policy {
     allowed_persistence_regions = [
@@ -21,7 +22,8 @@ resource "google_pubsub_topic" "raw_events" {
 }
 
 resource "google_pubsub_topic" "events" {
-  name = "ztl-events-topic"
+  name   = "${local.prefix}-events-topic"
+  labels = local.namespace_only_labels
 
   message_storage_policy {
     allowed_persistence_regions = [
@@ -31,7 +33,8 @@ resource "google_pubsub_topic" "events" {
 }
 
 resource "google_pubsub_topic" "enriched_events" {
-  name = "ztl-enriched-events-topic"
+  name   = "${local.prefix}-enriched-events-topic"
+  labels = local.namespace_only_labels
 
   message_storage_policy {
     allowed_persistence_regions = [

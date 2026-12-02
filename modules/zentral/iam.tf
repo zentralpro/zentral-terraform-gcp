@@ -5,8 +5,8 @@
 # service account for the ek instances
 resource "google_service_account" "ek" {
   count        = var.ek_instance_count > 0 ? 1 : 0
-  account_id   = "ztl-ek-service-account"
-  display_name = "Zentral ek service account"
+  account_id   = local.service_account_ids.ek
+  display_name = "${local.display_prefix} ek service account"
   description  = "Service account for the zentral ek instances"
 }
 
@@ -22,8 +22,8 @@ resource "google_service_account_key" "ek" {
 
 # service account for the monitoring instances
 resource "google_service_account" "monitoring" {
-  account_id   = "ztl-monitoring-service-account"
-  display_name = "Zentral monitoring service account"
+  account_id   = local.service_account_ids.monitoring
+  display_name = "${local.display_prefix} monitoring service account"
   description  = "Service account for the zentral monitoring instance"
 }
 
@@ -46,8 +46,8 @@ resource "google_service_account" "vault" {
 
 # service account for the web instances
 resource "google_service_account" "web" {
-  account_id   = "ztl-web-service-account"
-  display_name = "Zentral web service account"
+  account_id   = local.service_account_ids.web
+  display_name = "${local.display_prefix} web service account"
   description  = "Service account for the zentral web instances"
 }
 
@@ -57,8 +57,8 @@ resource "google_service_account" "web" {
 
 # service account for the worker instances
 resource "google_service_account" "worker" {
-  account_id   = "ztl-worker-service-account"
-  display_name = "Zentral worker service account"
+  account_id   = local.service_account_ids.worker
+  display_name = "${local.display_prefix} worker service account"
   description  = "Service account for the zentral worker instances"
 }
 
@@ -68,8 +68,8 @@ resource "google_service_account" "worker" {
 
 # role with limited permissions for service discovery in the project
 resource "google_project_iam_custom_role" "service-discovery" {
-  role_id = "ztlServiceDiscovery"
-  title   = "Zentral service discovery role"
+  role_id = "${local.custom_role_prefix}ServiceDiscovery"
+  title   = "${local.display_prefix} service discovery role"
   permissions = [
     "compute.instances.list",
     "compute.instances.getGuestAttributes", # Prometheus ports of the workers
@@ -97,8 +97,8 @@ resource "google_project_iam_binding" "project" {
 
 # role with signBlob permission for signing GCS blob URLs
 resource "google_project_iam_custom_role" "gcs_signing" {
-  role_id = "ztlGCSSigning"
-  title   = "Zentral GCS signing role"
+  role_id = "${local.custom_role_prefix}GCSSigning"
+  title   = "${local.display_prefix} GCS signing role"
   permissions = [
     "iam.serviceAccounts.signBlob"
   ]

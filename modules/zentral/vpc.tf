@@ -1,7 +1,8 @@
 # configure private services access
 
 resource "google_compute_global_address" "private_ip_address" {
-  name          = "ztl-private-ip-address"
+  name          = "${local.prefix}-private-ip-address"
+  labels        = local.namespace_only_labels
   network       = var.network_id
   purpose       = "VPC_PEERING"
   address_type  = "INTERNAL"

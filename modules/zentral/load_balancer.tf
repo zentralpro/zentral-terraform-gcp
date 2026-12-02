@@ -1,12 +1,12 @@
 # legacy http health check for network load balancer
 resource "google_compute_http_health_check" "web" {
-  name         = "ztl-web-health-check"
+  name         = "${local.prefix}-web-health-check"
   request_path = "/app-health-check"
   port         = 8080
 }
 
 resource "google_compute_target_pool" "web" {
-  name   = "ztl-web-target-pool"
+  name   = "${local.prefix}-web-target-pool"
   region = data.google_client_config.current.region
 
   health_checks = [
@@ -15,12 +15,14 @@ resource "google_compute_target_pool" "web" {
 }
 
 resource "google_compute_address" "zentral" {
-  name   = "ztl-static-ip"
+  name   = "${local.prefix}-static-ip"
+  labels = local.namespace_only_labels
   region = data.google_client_config.current.region
 }
 
 resource "google_compute_forwarding_rule" "web" {
-  name                  = "ztl-web-forwarding-rule"
+  name                  = "${local.prefix}-web-forwarding-rule"
+  labels                = local.namespace_only_labels
   region                = data.google_client_config.current.region
   ip_protocol           = "TCP"
   load_balancing_scheme = "EXTERNAL"

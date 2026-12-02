@@ -41,8 +41,8 @@ locals {
 
 resource "google_service_account" "clickhouse" {
   count        = local.clickhouse_count
-  account_id   = "ztl-clickhouse-service-account"
-  display_name = "Zentral ClickHouse service account"
+  account_id   = local.service_account_ids.clickhouse
+  display_name = "${local.display_prefix} ClickHouse service account"
   description  = "Service account for the zentral ClickHouse instance"
 }
 
@@ -57,7 +57,8 @@ resource "random_password" "clickhouse" {
 
 resource "google_secret_manager_secret" "clickhouse_password" {
   for_each  = local.clickhouse_password_users
-  secret_id = "ztl-clickhouse-${each.key}-password"
+  secret_id = "${local.prefix}-clickhouse-${each.key}-password"
+  labels    = local.namespace_only_labels
 
   replication {
     user_managed {
@@ -109,16 +110,18 @@ data "google_compute_image" "clickhouse_latest" {
 #
 
 resource "google_compute_disk" "clickhouse" {
-  count = local.clickhouse_count
-  name  = "ztl-clickhouse-data"
-  size  = local.use_hyperdisk.clickhouse ? max(var.clickhouse_data_disk_size, local.hyperdisk_min_size) : var.clickhouse_data_disk_size
-  type  = local.disk_type.clickhouse
+  count  = local.clickhouse_count
+  name   = "${local.prefix}-clickhouse-data"
+  labels = local.namespace_only_labels
+  size   = local.use_hyperdisk.clickhouse ? max(var.clickhouse_data_disk_size, local.hyperdisk_min_size) : var.clickhouse_data_disk_size
+  type   = local.disk_type.clickhouse
 }
 
 # reserved internal address: the web, worker and monitoring instances write it in their configuration
 resource "google_compute_address" "clickhouse" {
   count        = local.clickhouse_count
-  name         = "ztl-clickhouse"
+  name         = "${local.prefix}-clickhouse"
+  labels       = local.namespace_only_labels
   subnetwork   = var.subnetwork_name
   address_type = "INTERNAL"
   purpose      = "GCE_ENDPOINT"
@@ -126,13 +129,13 @@ resource "google_compute_address" "clickhouse" {
 
 resource "google_compute_instance" "clickhouse" {
   count                     = local.clickhouse_count
-  name                      = "ztl-clickhouse"
+  name                      = "${local.prefix}-clickhouse"
   machine_type              = var.clickhouse_machine_type
   allow_stopping_for_update = true
   tags                      = ["clickhouse", "ssh"]
-  labels = {
+  labels = merge({
     ztl-sa-short-name = "clickhouse"
-  }
+  }, local.namespace_labels)
 
   boot_disk {
     initialize_params {
@@ -165,7 +168,7 @@ resource "google_compute_instance" "clickhouse" {
   metadata_startup_script = <<EOT
 #!/bin/bash
 systemctl start google-guest-agent
-ztl_admin --no-ts --set-sd-module gcp setup
+ztl_admin --no-ts${local.ztl_admin_sd_args} --set-sd-module gcp setup
 EOT
 
   lifecycle {
@@ -191,7 +194,7 @@ EOT
 # HTTP interface, for the Zentral ClickHouse store
 resource "google_compute_firewall" "allow-clickhouse-http" {
   count       = local.clickhouse_count
-  name        = "allow-clickhouse-http"
+  name        = "${local.firewall_prefix}allow-clickhouse-http"
   description = "Allow 8123 (ClickHouse HTTP) from 'web' and 'worker' to 'clickhouse'"
   network     = var.network_id
 
@@ -207,7 +210,7 @@ resource "google_compute_firewall" "allow-clickhouse-http" {
 # native interface for the Grafana datasource, and Prometheus metrics
 resource "google_compute_firewall" "allow-clickhouse-monitoring" {
   count       = local.clickhouse_count
-  name        = "allow-clickhouse-monitoring"
+  name        = "${local.firewall_prefix}allow-clickhouse-monitoring"
   description = "Allow 9000 (ClickHouse native) and 9363 (Prometheus metrics) from 'monitoring' to 'clickhouse'"
   network     = var.network_id
 

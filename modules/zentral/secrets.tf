@@ -4,7 +4,8 @@
 
 # tls privkey secret
 resource "google_secret_manager_secret" "tls_privkey" {
-  secret_id = "ztl-tls-privkey"
+  secret_id = "${local.prefix}-tls-privkey"
+  labels    = local.namespace_only_labels
 
   replication {
     user_managed {
@@ -41,7 +42,8 @@ resource "google_secret_manager_secret_version" "tls_privkey" {
 
 # db_password secret
 resource "google_secret_manager_secret" "db_password" {
-  secret_id = "ztl-db-password"
+  secret_id = "${local.prefix}-db-password"
+  labels    = local.namespace_only_labels
 
   replication {
     user_managed {
@@ -83,7 +85,8 @@ resource "random_password" "api_secret" {
 
 # api_secret secret
 resource "google_secret_manager_secret" "api_secret" {
-  secret_id = "ztl-api-secret"
+  secret_id = "${local.prefix}-api-secret"
+  labels    = local.namespace_only_labels
 
   replication {
     user_managed {
@@ -125,7 +128,8 @@ resource "random_password" "django_secret_key" {
 
 # django_secret_key secret
 resource "google_secret_manager_secret" "django_secret_key" {
-  secret_id = "ztl-django-secret-key"
+  secret_id = "${local.prefix}-django-secret-key"
+  labels    = local.namespace_only_labels
 
   replication {
     user_managed {
@@ -167,7 +171,8 @@ resource "random_password" "metrics_bearer_token" {
 
 # metrics_bearer_token secret
 resource "google_secret_manager_secret" "metrics_bearer_token" {
-  secret_id = "ztl-metrics-bearer-token"
+  secret_id = "${local.prefix}-metrics-bearer-token"
+  labels    = local.namespace_only_labels
 
   replication {
     user_managed {
@@ -206,7 +211,8 @@ resource "google_secret_manager_secret_version" "metrics_bearer_token" {
 # ek_private_key secret
 resource "google_secret_manager_secret" "ek_private_key" {
   count     = var.ek_instance_count > 0 ? 1 : 0
-  secret_id = "ztl-ek-private-key"
+  secret_id = "${local.prefix}-ek-private-key"
+  labels    = local.namespace_only_labels
 
   replication {
     user_managed {
@@ -238,7 +244,8 @@ resource "google_secret_manager_secret_version" "ek_private_key" {
 
 # geolite2_license_key secret
 resource "google_secret_manager_secret" "geolite2_license_key" {
-  secret_id = "ztl-geolite2-license-key"
+  secret_id = "${local.prefix}-geolite2-license-key"
+  labels    = local.namespace_only_labels
 
   replication {
     user_managed {
@@ -275,7 +282,8 @@ resource "google_secret_manager_secret_version" "geolite2_license_key" {
 
 # splunk_hec_token secret
 resource "google_secret_manager_secret" "splunk_hec_token" {
-  secret_id = "ztl-splunk-hec-token"
+  secret_id = "${local.prefix}-splunk-hec-token"
+  labels    = local.namespace_only_labels
 
   replication {
     user_managed {
@@ -320,7 +328,8 @@ resource "google_secret_manager_secret_version" "splunk_hec_token" {
 
 # splunk_api_token secret
 resource "google_secret_manager_secret" "splunk_api_token" {
-  secret_id = "ztl-splunk-api-token"
+  secret_id = "${local.prefix}-splunk-api-token"
+  labels    = local.namespace_only_labels
 
   replication {
     user_managed {
@@ -350,7 +359,8 @@ resource "google_secret_manager_secret_version" "splunk_api_token" {
 
 # splunk_api_cf_access_client_secret secret
 resource "google_secret_manager_secret" "splunk_api_cf_access_client_secret" {
-  secret_id = "ztl-splunk-api-cf-access-client-secret"
+  secret_id = "${local.prefix}-splunk-api-cf-access-client-secret"
+  labels    = local.namespace_only_labels
 
   replication {
     user_managed {
@@ -380,7 +390,8 @@ resource "google_secret_manager_secret_version" "splunk_api_cf_access_client_sec
 
 # smtp_relay_password secret
 resource "google_secret_manager_secret" "smtp_relay_password" {
-  secret_id = "ztl-smtp-relay-password"
+  secret_id = "${local.prefix}-smtp-relay-password"
+  labels    = local.namespace_only_labels
 
   replication {
     user_managed {
@@ -448,7 +459,8 @@ resource "google_secret_manager_secret_version" "smtp_relay_password" {
 
 # crowdstrike_cid secret
 resource "google_secret_manager_secret" "crowdstrike_cid" {
-  secret_id = "ztl-crowdstrike-cid"
+  secret_id = "${local.prefix}-crowdstrike-cid"
+  labels    = local.namespace_only_labels
 
   replication {
     user_managed {
@@ -516,7 +528,8 @@ resource "google_secret_manager_secret_version" "crowdstrike_cid" {
 
 # nessus_key secret
 resource "google_secret_manager_secret" "nessus_key" {
-  secret_id = "ztl-nessus-key"
+  secret_id = "${local.prefix}-nessus-key"
+  labels    = local.namespace_only_labels
 
   replication {
     user_managed {

@@ -25,14 +25,14 @@ data "google_compute_image" "web_latest" {
 
 # instance template for the web instances
 resource "google_compute_instance_template" "web" {
-  name_prefix = "ztl-web-instance-template-"
+  name_prefix = "${local.prefix}-web-instance-template-"
   description = "Zentral template used for the web instances"
 
   machine_type = var.web_machine_type
   tags         = ["web", "ssh"]
-  labels = {
+  labels = merge({
     ztl-sa-short-name = "web"
-  }
+  }, local.namespace_labels)
 
   disk {
     source_image = element(concat(
@@ -57,7 +57,7 @@ resource "google_compute_instance_template" "web" {
   metadata_startup_script = <<EOT
 #!/bin/bash
 systemctl start google-guest-agent
-ztl_admin --no-ts --set-sd-module gcp setup
+ztl_admin --no-ts${local.ztl_admin_sd_args} --set-sd-module gcp setup
 EOT
 
   lifecycle {
@@ -68,7 +68,7 @@ EOT
 
 # autohealing health check for the web instances
 resource "google_compute_health_check" "web_mig" {
-  name                = "ztl-web-mig-autohealing-health-check"
+  name                = "${local.prefix}-web-mig-autohealing-health-check"
   check_interval_sec  = 10
   timeout_sec         = 5
   healthy_threshold   = 1
@@ -82,9 +82,9 @@ resource "google_compute_health_check" "web_mig" {
 
 # managed instance group for the web instances
 resource "google_compute_region_instance_group_manager" "web" {
-  name = "ztl-web-mig"
+  name = "${local.prefix}-web-mig"
 
-  base_instance_name        = "ztl-web"
+  base_instance_name        = "${local.prefix}-web"
   region                    = data.google_client_config.current.region
   distribution_policy_zones = var.web_mig_distribution_policy_zones
 
@@ -142,14 +142,14 @@ data "google_compute_image" "worker_latest" {
 
 # instance template for the worker instances
 resource "google_compute_instance_template" "worker" {
-  name_prefix = "ztl-worker-instance-template-"
+  name_prefix = "${local.prefix}-worker-instance-template-"
   description = "Zentral template used for the worker instances"
 
   machine_type = var.worker_machine_type
   tags         = ["worker", "ssh"]
-  labels = {
+  labels = merge({
     ztl-sa-short-name = "worker"
-  }
+  }, local.namespace_labels)
 
   disk {
     source_image = element(concat(
@@ -180,7 +180,7 @@ resource "google_compute_instance_template" "worker" {
   metadata_startup_script = <<EOT
 #!/bin/bash
 systemctl start google-guest-agent
-ztl_admin --no-ts --set-sd-module gcp setup
+ztl_admin --no-ts${local.ztl_admin_sd_args} --set-sd-module gcp setup
 EOT
 
   lifecycle {
@@ -191,7 +191,7 @@ EOT
 
 # autohealing health check for the worker instances
 resource "google_compute_health_check" "worker_mig" {
-  name                = "ztl-worker-mig-autohealing-health-check"
+  name                = "${local.prefix}-worker-mig-autohealing-health-check"
   check_interval_sec  = 30
   timeout_sec         = 10
   healthy_threshold   = 1
@@ -206,9 +206,9 @@ resource "google_compute_health_check" "worker_mig" {
 
 # managed instance group for the worker instances
 resource "google_compute_region_instance_group_manager" "worker" {
-  name = "ztl-worker-mig"
+  name = "${local.prefix}-worker-mig"
 
-  base_instance_name        = "ztl-worker"
+  base_instance_name        = "${local.prefix}-worker"
   region                    = data.google_client_config.current.region
   distribution_policy_zones = var.worker_mig_distribution_policy_zones
 
@@ -265,16 +265,18 @@ data "google_compute_image" "ek_latest" {
 
 # ek instance elasticsearch data disk {
 resource "google_compute_disk" "elasticsearch" {
-  count = var.ek_instance_count > 0 ? 1 : 0
-  name  = "ztl-ek-elasticsearch-data"
-  size  = local.use_hyperdisk.ek ? max(var.ek_data_disk_size, local.hyperdisk_min_size) : var.ek_data_disk_size
-  type  = local.disk_type.ek
+  count  = var.ek_instance_count > 0 ? 1 : 0
+  name   = "${local.prefix}-ek-elasticsearch-data"
+  labels = local.namespace_only_labels
+  size   = local.use_hyperdisk.ek ? max(var.ek_data_disk_size, local.hyperdisk_min_size) : var.ek_data_disk_size
+  type   = local.disk_type.ek
 }
 
 # ek instance reserved internal address
 resource "google_compute_address" "ek" {
   count        = var.ek_instance_count > 0 ? 1 : 0
-  name         = "ztl-ek"
+  name         = "${local.prefix}-ek"
+  labels       = local.namespace_only_labels
   subnetwork   = var.subnetwork_name
   address_type = "INTERNAL"
   purpose      = "GCE_ENDPOINT"
@@ -283,12 +285,12 @@ resource "google_compute_address" "ek" {
 # elasticsearch kibana instance
 resource "google_compute_instance" "ek1" {
   count        = var.ek_instance_count > 0 ? 1 : 0
-  name         = "ztl-ek-1"
+  name         = "${local.prefix}-ek-1"
   machine_type = var.ek_machine_type
   tags         = ["elastic", "kibana", "ssh"]
-  labels = {
+  labels = merge({
     ztl-sa-short-name = "ek"
-  }
+  }, local.namespace_labels)
 
   boot_disk {
     initialize_params {
@@ -321,7 +323,7 @@ resource "google_compute_instance" "ek1" {
   metadata_startup_script = <<EOT
 #!/bin/bash
 systemctl start google-guest-agent
-ztl_admin --no-ts --set-sd-module gcp setup
+ztl_admin --no-ts${local.ztl_admin_sd_args} --set-sd-module gcp setup
 EOT
 
   lifecycle {
@@ -359,10 +361,11 @@ data "google_compute_image" "monitoring_latest" {
 
 # monitoring instance prometheus data disk {
 resource "google_compute_disk" "prometheus" {
-  count = local.monitoring_instance_count
-  name  = "ztl-monitoring-prometheus-data"
-  size  = 20
-  type  = local.disk_type.monitoring
+  count  = local.monitoring_instance_count
+  name   = "${local.prefix}-monitoring-prometheus-data"
+  labels = local.namespace_only_labels
+  size   = 20
+  type   = local.disk_type.monitoring
 
   # only used when the disk is created, to migrate the data to a new disk
   snapshot = var.monitoring_prometheus_data_disk_snapshot
@@ -376,10 +379,11 @@ resource "google_compute_disk" "prometheus" {
 
 # monitoring instance grafana data disk {
 resource "google_compute_disk" "grafana" {
-  count = local.monitoring_instance_count
-  name  = "ztl-monitoring-grafana-data"
-  size  = local.use_hyperdisk.monitoring ? local.hyperdisk_min_size : 1
-  type  = local.disk_type.monitoring
+  count  = local.monitoring_instance_count
+  name   = "${local.prefix}-monitoring-grafana-data"
+  labels = local.namespace_only_labels
+  size   = local.use_hyperdisk.monitoring ? local.hyperdisk_min_size : 1
+  type   = local.disk_type.monitoring
 
   # only used when the disk is created, to migrate the data to a new disk
   snapshot = var.monitoring_grafana_data_disk_snapshot
@@ -394,7 +398,8 @@ resource "google_compute_disk" "grafana" {
 # monitoring instance reserved internal address
 resource "google_compute_address" "monitoring" {
   count        = local.monitoring_instance_count
-  name         = "ztl-monitoring"
+  name         = "${local.prefix}-monitoring"
+  labels       = local.namespace_only_labels
   subnetwork   = var.subnetwork_name
   address_type = "INTERNAL"
   purpose      = "GCE_ENDPOINT"
@@ -403,13 +408,13 @@ resource "google_compute_address" "monitoring" {
 # monitoring instance
 resource "google_compute_instance" "monitoring" {
   count                     = local.monitoring_instance_count
-  name                      = "ztl-monitoring"
+  name                      = "${local.prefix}-monitoring"
   machine_type              = var.monitoring_machine_type
   allow_stopping_for_update = true
   tags                      = ["monitoring", "ssh"]
-  labels = {
+  labels = merge({
     ztl-sa-short-name = "monitoring"
-  }
+  }, local.namespace_labels)
 
   boot_disk {
     initialize_params {
@@ -447,7 +452,7 @@ resource "google_compute_instance" "monitoring" {
   metadata_startup_script = <<EOT
 #!/bin/bash
 systemctl start google-guest-agent
-ztl_admin --no-ts --set-sd-module gcp setup
+ztl_admin --no-ts${local.ztl_admin_sd_args} --set-sd-module gcp setup
 EOT
 
   lifecycle {
@@ -541,7 +546,7 @@ resource "google_compute_instance" "vault" {
   metadata_startup_script = <<EOT
 #!/bin/bash
 systemctl start google-guest-agent
-ztl_admin --no-ts --set-sd-module gcp setup
+ztl_admin --no-ts${local.ztl_admin_sd_args} --set-sd-module gcp setup
 EOT
 
   lifecycle {

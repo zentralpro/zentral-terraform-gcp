@@ -431,3 +431,41 @@ variable "destroy_all_resources" {
   description = "Set to true during testing to remove the db deletion protection and allow non-empty bucket deletion"
   default     = false
 }
+
+variable "namespace" {
+  description = <<EOT
+Namespace of the deployment: the prefix of the resource names, like the name of the AWS zentral_ec2
+module. "t-<tenant namespace>" for the SaaS tenants, to run several of them in the same GCP project.
+The default, "ztl", keeps the historical names. 3 to 11 lowercase letters, digits or dashes,
+starting with a letter, so that all the names fit: at least 3 for the service account IDs
+(<namespace>-ek, 6 characters minimum), at most 11 for the instance template name prefixes
+(<namespace>-worker-instance-template-, 37 characters before the provider shortens the suffix).
+Not "goog…" nor "…google…", which the bucket names do not accept. Set it only when the deployment is
+created: changing it re-creates all the resources.
+EOT
+  type        = string
+  default     = "ztl"
+  nullable    = false
+
+  validation {
+    condition = (
+      can(regex("^[a-z][a-z0-9-]{1,9}[a-z0-9]$", var.namespace))
+      && !startswith(var.namespace, "goog")
+      && !strcontains(var.namespace, "google")
+    )
+    error_message = "The namespace must be 3 to 11 lowercase letters, digits or dashes, starting with a letter and not ending with a dash, and must not start with \"goog\" or contain \"google\" (bucket names)."
+  }
+
+  # Vault is about to be removed from the modules, so its resources are not namespaced
+  validation {
+    condition     = var.namespace == "ztl" || var.vault_instance_count == 0
+    error_message = "A namespaced deployment cannot have a Vault instance: set vault_instance_count = 0, or keep the default namespace."
+  }
+
+  # The certbot cloud function writes the project metadata, with a project-wide role, and needs the
+  # App Engine application of the project: it will be redone with the project metadata in a bucket
+  validation {
+    condition     = var.namespace == "ztl" || !var.certbot_cloud_function
+    error_message = "A namespaced deployment cannot have the certbot cloud function: set certbot_cloud_function = false, or keep the default namespace."
+  }
+}

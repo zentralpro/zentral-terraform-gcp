@@ -4,10 +4,10 @@
 
 # bucket for the zentral app django file storage
 resource "google_storage_bucket" "zentral" {
-  name = "ztl-zentral-${data.google_client_config.current.project}"
-  labels = {
+  name = "${local.prefix}-zentral-${data.google_client_config.current.project}"
+  labels = merge({
     usage = "zentral"
-  }
+  }, local.namespace_labels)
   location                    = data.google_client_config.current.region
   storage_class               = "REGIONAL"
   uniform_bucket_level_access = true
@@ -35,10 +35,10 @@ resource "google_storage_bucket_iam_member" "zentral-bucket-worker-service-accou
 # bucket for the elasticsearch backups
 resource "google_storage_bucket" "elastic" {
   count = var.ek_instance_count > 0 ? 1 : 0
-  name  = "ztl-elastic-${data.google_client_config.current.project}"
-  labels = {
+  name  = "${local.prefix}-elastic-${data.google_client_config.current.project}"
+  labels = merge({
     usage = "elastic"
-  }
+  }, local.namespace_labels)
   location                    = data.google_client_config.current.region
   storage_class               = "REGIONAL"
   uniform_bucket_level_access = true
@@ -59,10 +59,10 @@ resource "google_storage_bucket_iam_member" "elastic-bucket-service-account" {
 
 # bucket for the distribution of extra software
 resource "google_storage_bucket" "dist" {
-  name = "ztl-dist-${data.google_client_config.current.project}"
-  labels = {
+  name = "${local.prefix}-dist-${data.google_client_config.current.project}"
+  labels = merge({
     usage = "dist"
-  }
+  }, local.namespace_labels)
   location                    = data.google_client_config.current.region
   storage_class               = "REGIONAL"
   uniform_bucket_level_access = true

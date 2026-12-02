@@ -7,11 +7,12 @@ resource "random_id" "master_db_suffix" {
 }
 
 resource "google_sql_database_instance" "zentral" {
-  name             = "ztl-master-${random_id.master_db_suffix.hex}"
+  name             = "${local.prefix}-master-${random_id.master_db_suffix.hex}"
   database_version = var.db_version
 
   settings {
-    tier = var.db_tier
+    tier        = var.db_tier
+    user_labels = local.namespace_only_labels
     ip_configuration {
       ipv4_enabled    = false
       private_network = var.network_id

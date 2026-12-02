@@ -1,8 +1,8 @@
 # create custom role to give the compute.instances.setMetadata
 # permission to the external admins, for the SSH key
 resource "google_project_iam_custom_role" "set_instance_metadata" {
-  role_id     = "ztlSetInstanceMetadata"
-  title       = "Zentral set instance metadata (for SSH)"
+  role_id     = "${local.custom_role_prefix}SetInstanceMetadata"
+  title       = "${local.display_prefix} set instance metadata (for SSH)"
   permissions = ["compute.instances.setMetadata"]
 }
 

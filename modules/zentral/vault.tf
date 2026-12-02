@@ -51,13 +51,15 @@ resource "google_kms_key_ring_iam_binding" "vault_kms_unseal" {
 }
 
 # Project metadata
+#
+# Created without Vault too ("UNDEFINED"), and read by ztl_admin, so namespaced like the other keys.
 
 resource "google_compute_project_metadata_item" "vault_kms_unseal_key_ring" {
-  key   = "zentral_vault_kms_unseal_key_ring"
+  key   = "${local.metadata_key_prefix}vault_kms_unseal_key_ring"
   value = length(google_kms_key_ring.vault_kms_unseal) > 0 ? google_kms_key_ring.vault_kms_unseal[0].name : "UNDEFINED"
 }
 
 resource "google_compute_project_metadata_item" "vault_kms_unseal_crypto_key" {
-  key   = "zentral_vault_kms_unseal_crypto_key"
+  key   = "${local.metadata_key_prefix}vault_kms_unseal_crypto_key"
   value = length(google_kms_crypto_key.vault_kms_unseal) > 0 ? google_kms_crypto_key.vault_kms_unseal[0].name : "UNDEFINED"
 }
