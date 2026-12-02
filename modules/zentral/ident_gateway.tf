@@ -7,6 +7,8 @@ locals {
 #
 
 resource "google_compute_project_metadata_item" "ident_gateway_config_json" {
+  count = local.project_metadata_count
+
   key   = "${local.metadata_key_prefix}ident_gateway_config_json"
   value = var.ident_gateway_config_json
 }
@@ -116,6 +118,8 @@ resource "google_secret_manager_secret_version" "igw_ra_privkey" {
 # Project metadata
 
 resource "google_compute_project_metadata_item" "igw_ra_cert" {
+  count = local.project_metadata_count
+
   key   = "${local.metadata_key_prefix}igw_ra_cert"
   value = length(tls_self_signed_cert.igw_ra) > 0 ? tls_self_signed_cert.igw_ra[0].cert_pem : "UNDEFINED"
 }

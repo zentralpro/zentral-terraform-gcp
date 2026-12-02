@@ -404,10 +404,55 @@ EOT
     error_message = "The namespace must be 3 to 11 lowercase letters, digits or dashes, starting with a letter and not ending with a dash, and must not start with \"goog\" or contain \"google\" (bucket names)."
   }
 
-  # The certbot cloud function writes the project metadata, with a project-wide role, and needs the
-  # App Engine application of the project: it will be redone with the project metadata in a bucket
+  # The certbot cloud function needs the App Engine application of the project, a project singleton
   validation {
     condition     = var.namespace == "ztl" || !var.certbot_cloud_function
     error_message = "A namespaced deployment cannot have the certbot cloud function: set certbot_cloud_function = false, or keep the default namespace."
+  }
+}
+
+# Config bucket, see config_bucket.tf
+
+variable "config_bucket_enabled" {
+  description = <<EOT
+Write the configuration in a GCS config bucket instead of the project metadata. Always enabled with
+a namespace. Without a namespace, the images must have a ztl_admin that reads the config bucket
+before it is enabled. Not with the certbot cloud function, which only knows the project metadata:
+see the CHANGELOG for the migration.
+EOT
+  type        = bool
+  default     = false
+  nullable    = false
+
+  validation {
+    condition     = !var.config_bucket_enabled || !var.certbot_cloud_function
+    error_message = "The certbot cloud function only reads and writes the project metadata: set config_bucket_enabled = false, or certbot_cloud_function = false and the certificate in tls_cert and tls_chain."
+  }
+}
+
+variable "config_bucket_name" {
+  description = "Name of an existing GCS bucket for the configuration, with uniform bucket-level access (for the IAM conditions) and versioning, and a config_bucket_prefix. Empty: the module creates one."
+  type        = string
+  default     = ""
+  nullable    = false
+}
+
+variable "config_bucket_prefix" {
+  description = "Prefix of the objects in the config bucket, ending with a slash, e.g. \"<deployment namespace>/\" in a bucket shared by the deployments of a project. Required with config_bucket_name."
+  type        = string
+  default     = ""
+  nullable    = false
+
+  # The IAM conditions isolate the deployments that share a bucket by their prefix: without the
+  # slash, "t-t2" would also match the objects of "t-t20/".
+  validation {
+    condition     = var.config_bucket_prefix == "" || endswith(var.config_bucket_prefix, "/")
+    error_message = "The config_bucket_prefix must end with a slash."
+  }
+
+  # Without a prefix, the service accounts could read the whole bucket.
+  validation {
+    condition     = var.config_bucket_name == "" || var.config_bucket_prefix != ""
+    error_message = "A deployment in an existing config bucket needs a config_bucket_prefix."
   }
 }

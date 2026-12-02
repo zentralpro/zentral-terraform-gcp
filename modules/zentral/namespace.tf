@@ -14,7 +14,8 @@
 # - firewall rules:          <namespace>-allow-… (no prefix by default)
 # - service accounts:        <namespace>-<role>, e.g. t-a1b2c3-monitoring
 #                            (ztl-monitoring-service-account is already 30 characters, the maximum)
-# - project metadata keys:   <namespace with _>_<key>, e.g. t_a1b2c3_fqdn (zentral_<key> by default)
+# - config bucket:           <namespace>-config-<project>, when not given (see config_bucket.tf).
+#                            A namespaced deployment never writes the project metadata.
 # - KMS key rings:           <namespace>-<name>-<random>: key rings can never be deleted, so a
 #                            re-created deployment must not reuse the name of the previous one
 # - custom roles:            <namespace with _>_<random>_<Role>: a deleted role ID cannot be
@@ -25,9 +26,8 @@
 # and the resources that support labels get a "ztl-namespace" label, like the ZentralNamespace
 # tag on AWS. The default deployment gets no label, to keep planning no changes.
 #
-# The certbot cloud function cannot be set with a namespace (see the namespace variable): it
-# writes the project metadata with a project-wide role, and needs the App Engine application of
-# the project. It will be redone when the project metadata moves to a bucket.
+# The certbot cloud function cannot be set with a namespace (see the namespace variable): it needs
+# the App Engine application of the project, a project singleton.
 #
 
 locals {
@@ -66,8 +66,12 @@ locals {
   # labels of the resources without other labels. null keeps the default resources unchanged.
   namespace_only_labels = local.namespaced ? local.namespace_labels : null
 
-  # ztl_admin setup arguments, like on AWS. None by default: ztl_admin uses "ztl".
-  ztl_admin_sd_args = local.namespaced ? " --set-sd-namespace ${var.namespace}" : ""
+  # ztl_admin setup arguments, like on AWS. None by default: ztl_admin uses "ztl" and the project
+  # metadata.
+  ztl_admin_sd_args = join("", [
+    local.config_bucket_enabled ? " --set-sd-config-bucket \"${local.config_bucket_name}\" --set-sd-config-bucket-prefix \"${var.config_bucket_prefix}\"" : "",
+    local.namespaced ? " --set-sd-namespace ${var.namespace}" : "",
+  ])
 }
 
 resource "random_id" "namespace" {

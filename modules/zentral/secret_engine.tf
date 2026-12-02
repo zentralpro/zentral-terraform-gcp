@@ -27,11 +27,15 @@ resource "google_kms_key_ring_iam_binding" "secret_engine" {
 # Project metadata
 
 resource "google_compute_project_metadata_item" "secret_engine_kms_key_ring" {
+  count = local.project_metadata_count
+
   key   = "${local.metadata_key_prefix}secret_engine_kms_key_ring"
   value = google_kms_key_ring.secret_engine.name
 }
 
 resource "google_compute_project_metadata_item" "secret_engine_kms_crypto_key" {
+  count = local.project_metadata_count
+
   key   = "${local.metadata_key_prefix}secret_engine_kms_crypto_key"
   value = google_kms_crypto_key.secret_engine.name
 }
