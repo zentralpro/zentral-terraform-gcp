@@ -19,7 +19,7 @@ data "google_compute_image" "web" {
 # latest web image when terraform runs
 data "google_compute_image" "web_latest" {
   count   = var.web_image_id == "LATEST" && var.web_image == "LATEST" ? 1 : 0
-  family  = length(regexall("^t2a.*", var.web_machine_type)) > 0 ? "ztl-web-arm64" : "ztl-web"
+  family  = "ztl-web${local.image_family_suffix.web}"
   project = var.images_project
 }
 
@@ -40,12 +40,13 @@ resource "google_compute_instance_template" "web" {
       data.google_compute_image.web[*].self_link,
       data.google_compute_image.web_latest[*].self_link,
     ), 0)
-    disk_type    = "pd-ssd"
+    disk_type    = local.disk_type.web
     disk_size_gb = var.web_instance_disk_size
   }
 
   network_interface {
     subnetwork = var.subnetwork_name
+    nic_type   = local.nic_type.web
   }
 
   service_account {
@@ -135,7 +136,7 @@ data "google_compute_image" "worker" {
 # latest worker image when terraform runs
 data "google_compute_image" "worker_latest" {
   count   = var.worker_image_id == "LATEST" && var.worker_image == "LATEST" ? 1 : 0
-  family  = length(regexall("^t2a.*", var.worker_machine_type)) > 0 ? "ztl-worker-arm64" : "ztl-worker"
+  family  = "ztl-worker${local.image_family_suffix.worker}"
   project = var.images_project
 }
 
@@ -156,12 +157,13 @@ resource "google_compute_instance_template" "worker" {
       data.google_compute_image.worker[*].self_link,
       data.google_compute_image.worker_latest[*].self_link,
     ), 0)
-    disk_type    = "pd-ssd"
+    disk_type    = local.disk_type.worker
     disk_size_gb = var.worker_instance_disk_size
   }
 
   network_interface {
     subnetwork = var.subnetwork_name
+    nic_type   = local.nic_type.worker
   }
 
   service_account {
@@ -251,7 +253,7 @@ data "google_compute_image" "ek" {
 # latest ek image when terraform runs
 data "google_compute_image" "ek_latest" {
   count   = var.ek_instance_count > 0 && var.ek_image_id == "LATEST" && var.ek_image == "LATEST" ? 1 : 0
-  family  = length(regexall("^t2a.*", var.ek_machine_type)) > 0 ? "ztl-ek-arm64" : "ztl-ek"
+  family  = "ztl-ek${local.image_family_suffix.ek}"
   project = var.images_project
 }
 
@@ -259,8 +261,8 @@ data "google_compute_image" "ek_latest" {
 resource "google_compute_disk" "elasticsearch" {
   count = var.ek_instance_count > 0 ? 1 : 0
   name  = "ztl-ek-elasticsearch-data"
-  size  = var.ek_data_disk_size
-  type  = "pd-ssd"
+  size  = local.use_hyperdisk.ek ? max(var.ek_data_disk_size, local.hyperdisk_min_size) : var.ek_data_disk_size
+  type  = local.disk_type.ek
 }
 
 # ek instance reserved internal address
@@ -290,7 +292,7 @@ resource "google_compute_instance" "ek1" {
         data.google_compute_image.ek_latest[*].self_link,
       ), 0)
       size = var.ek_instance_disk_size
-      type = "pd-ssd"
+      type = local.disk_type.ek
     }
   }
 
@@ -302,6 +304,7 @@ resource "google_compute_instance" "ek1" {
   network_interface {
     subnetwork = var.subnetwork_name
     network_ip = google_compute_address.ek[0].address
+    nic_type   = local.nic_type.ek
   }
 
   service_account {
@@ -344,7 +347,7 @@ data "google_compute_image" "monitoring" {
 # latest monitoring image when terraform runs
 data "google_compute_image" "monitoring_latest" {
   count   = var.monitoring_image_id == "LATEST" && var.monitoring_image == "LATEST" ? 1 : 0
-  family  = length(regexall("^t2a.*", var.monitoring_machine_type)) > 0 ? "ztl-monitoring-arm64" : "ztl-monitoring"
+  family  = "ztl-monitoring${local.image_family_suffix.monitoring}"
   project = var.images_project
 }
 
@@ -353,15 +356,33 @@ resource "google_compute_disk" "prometheus" {
   count = local.monitoring_instance_count
   name  = "ztl-monitoring-prometheus-data"
   size  = 20
-  type  = "pd-ssd"
+  type  = local.disk_type.monitoring
+
+  # only used when the disk is created, to migrate the data to a new disk
+  snapshot = var.monitoring_prometheus_data_disk_snapshot
+
+  lifecycle {
+    ignore_changes = [
+      snapshot,
+    ]
+  }
 }
 
 # monitoring instance grafana data disk {
 resource "google_compute_disk" "grafana" {
   count = local.monitoring_instance_count
   name  = "ztl-monitoring-grafana-data"
-  size  = 1
-  type  = "pd-ssd"
+  size  = local.use_hyperdisk.monitoring ? local.hyperdisk_min_size : 1
+  type  = local.disk_type.monitoring
+
+  # only used when the disk is created, to migrate the data to a new disk
+  snapshot = var.monitoring_grafana_data_disk_snapshot
+
+  lifecycle {
+    ignore_changes = [
+      snapshot,
+    ]
+  }
 }
 
 # monitoring instance reserved internal address
@@ -392,7 +413,7 @@ resource "google_compute_instance" "monitoring" {
         data.google_compute_image.monitoring_latest[*].self_link,
       ), 0)
       size = var.monitoring_instance_disk_size
-      type = "pd-ssd"
+      type = local.disk_type.monitoring
     }
   }
 
@@ -409,6 +430,7 @@ resource "google_compute_instance" "monitoring" {
   network_interface {
     subnetwork = var.subnetwork_name
     network_ip = google_compute_address.monitoring[0].address
+    nic_type   = local.nic_type.monitoring
   }
 
   service_account {
@@ -450,7 +472,7 @@ data "google_compute_image" "vault" {
 # latest vault image when terraform runs
 data "google_compute_image" "vault_latest" {
   count   = var.vault_image_id == "LATEST" && var.vault_image == "LATEST" ? 1 : 0
-  family  = length(regexall("^t2a.*", var.vault_machine_type)) > 0 ? "ztl-vault-arm64" : "ztl-vault"
+  family  = "ztl-vault${local.image_family_suffix.vault}"
   project = var.images_project
 }
 
@@ -459,7 +481,7 @@ resource "google_compute_disk" "vault" {
   count = var.vault_instance_count > 0 ? 1 : 0
   name  = "ztl-vault-data"
   size  = 10
-  type  = "pd-ssd"
+  type  = local.disk_type.vault
 }
 
 # vault instance reserved internal address
@@ -490,7 +512,7 @@ resource "google_compute_instance" "vault" {
         data.google_compute_image.vault_latest[*].self_link,
       ), 0)
       size = var.vault_instance_disk_size
-      type = "pd-ssd"
+      type = local.disk_type.vault
     }
   }
 
@@ -502,6 +524,7 @@ resource "google_compute_instance" "vault" {
   network_interface {
     subnetwork = var.subnetwork_name
     network_ip = google_compute_address.vault[0].address
+    nic_type   = local.nic_type.vault
   }
 
   service_account {
