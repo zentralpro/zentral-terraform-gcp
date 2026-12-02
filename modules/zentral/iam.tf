@@ -85,6 +85,7 @@ resource "google_project_iam_binding" "project" {
   role    = google_project_iam_custom_role.service-discovery.id
 
   members = compact([
+    var.clickhouse_instance_count > 0 ? "serviceAccount:${google_service_account.clickhouse[0].email}" : "",
     var.ek_instance_count > 0 ? "serviceAccount:${google_service_account.ek[0].email}" : "",
     "serviceAccount:${google_service_account.monitoring.email}",
     var.vault_instance_count > 0 ? "serviceAccount:${google_service_account.vault[0].email}" : "",
@@ -132,6 +133,7 @@ resource "google_project_iam_binding" "logging" {
   role    = data.google_iam_role.log-writer.id
 
   members = compact([
+    var.clickhouse_instance_count > 0 ? "serviceAccount:${google_service_account.clickhouse[0].email}" : "",
     var.ek_instance_count > 0 ? "serviceAccount:${google_service_account.ek[0].email}" : "",
     "serviceAccount:${google_service_account.monitoring.email}",
     var.vault_instance_count > 0 ? "serviceAccount:${google_service_account.vault[0].email}" : "",
@@ -152,6 +154,7 @@ resource "google_project_iam_binding" "monitoring" {
   role    = data.google_iam_role.metric-writer.id
 
   members = compact([
+    var.clickhouse_instance_count > 0 ? "serviceAccount:${google_service_account.clickhouse[0].email}" : "",
     var.ek_instance_count > 0 ? "serviceAccount:${google_service_account.ek[0].email}" : "",
     "serviceAccount:${google_service_account.monitoring.email}",
     var.vault_instance_count > 0 ? "serviceAccount:${google_service_account.vault[0].email}" : "",

@@ -399,6 +399,14 @@ resource "google_secret_manager_secret_iam_member" "smtp_relay_password_ek" {
   member    = "serviceAccount:${google_service_account.ek[0].email}"
 }
 
+# smtp_relay_password read access for clickhouse service accounts
+resource "google_secret_manager_secret_iam_member" "smtp_relay_password_clickhouse" {
+  count     = local.clickhouse_count
+  secret_id = google_secret_manager_secret.smtp_relay_password.secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.clickhouse[0].email}"
+}
+
 # smtp_relay_password read access for monitoring service accounts
 resource "google_secret_manager_secret_iam_member" "smtp_relay_password_monitoring" {
   secret_id = google_secret_manager_secret.smtp_relay_password.secret_id
@@ -459,6 +467,14 @@ resource "google_secret_manager_secret_iam_member" "crowdstrike_cid_ek" {
   member    = "serviceAccount:${google_service_account.ek[0].email}"
 }
 
+# crowdstrike_cid read access for clickhouse service accounts
+resource "google_secret_manager_secret_iam_member" "crowdstrike_cid_clickhouse" {
+  count     = local.clickhouse_count
+  secret_id = google_secret_manager_secret.crowdstrike_cid.secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.clickhouse[0].email}"
+}
+
 # crowdstrike_cid read access for monitoring service accounts
 resource "google_secret_manager_secret_iam_member" "crowdstrike_cid_monitoring" {
   secret_id = google_secret_manager_secret.crowdstrike_cid.secret_id
@@ -517,6 +533,14 @@ resource "google_secret_manager_secret_iam_member" "nessus_key_ek" {
   secret_id = google_secret_manager_secret.nessus_key.secret_id
   role      = "roles/secretmanager.secretAccessor"
   member    = "serviceAccount:${google_service_account.ek[0].email}"
+}
+
+# nessus_key read access for clickhouse service accounts
+resource "google_secret_manager_secret_iam_member" "nessus_key_clickhouse" {
+  count     = local.clickhouse_count
+  secret_id = google_secret_manager_secret.nessus_key.secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.clickhouse[0].email}"
 }
 
 # nessus_key read access for monitoring service accounts

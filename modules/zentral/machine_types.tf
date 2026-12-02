@@ -9,6 +9,7 @@ locals {
   hyperdisk_machine_series = ["c4", "c4a", "c4d", "n4", "n4a", "n4d"]
 
   machine_types = {
+    clickhouse = var.clickhouse_machine_type
     ek         = var.ek_machine_type
     monitoring = var.monitoring_machine_type
     vault      = var.vault_machine_type

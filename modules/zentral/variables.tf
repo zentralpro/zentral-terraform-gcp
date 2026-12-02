@@ -261,6 +261,48 @@ variable "vault_instance_disk_size" {
   default = 20
 }
 
+# ClickHouse
+
+variable "clickhouse_instance_count" {
+  description = "Number of ClickHouse instances, 0 or 1. The ClickHouse store must also be provisioned in base.json."
+  type        = number
+  default     = 0
+  validation {
+    condition     = var.clickhouse_instance_count >= 0 && var.clickhouse_instance_count <= 1
+    error_message = "The number of ClickHouse instances must be 0 or 1."
+  }
+}
+
+variable "clickhouse_image" {
+  default = "LATEST"
+}
+
+variable "clickhouse_image_id" {
+  default = "LATEST"
+}
+
+variable "clickhouse_machine_type" {
+  description = "ClickHouse machine type. Only arm64 images are built for ClickHouse."
+  type        = string
+  default     = "n4a-standard-1"
+  validation {
+    condition     = can(regex("^(t2a|c4a|n4a)-", var.clickhouse_machine_type))
+    error_message = "The ClickHouse images are only built for arm64: use a t2a, c4a or n4a machine type."
+  }
+}
+
+variable "clickhouse_instance_disk_size" {
+  description = "Size in GB of the ClickHouse boot disk"
+  type        = number
+  default     = 20
+}
+
+variable "clickhouse_data_disk_size" {
+  description = "Size in GB of the ClickHouse data disk"
+  type        = number
+  default     = 100
+}
+
 # DB backup
 
 variable "db_backup_enabled" {

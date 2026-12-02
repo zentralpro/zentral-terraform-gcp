@@ -52,6 +52,13 @@ resource "google_service_account_iam_member" "external_admin_monitoring" {
   member             = "user:${each.key}"
 }
 
+resource "google_service_account_iam_member" "external_admin_clickhouse" {
+  for_each           = var.clickhouse_instance_count > 0 ? toset(var.external_admins) : toset([])
+  service_account_id = google_service_account.clickhouse[0].name
+  role               = "roles/iam.serviceAccountUser"
+  member             = "user:${each.key}"
+}
+
 resource "google_service_account_iam_member" "external_admin_ek" {
   for_each           = var.ek_instance_count > 0 ? toset(var.external_admins) : toset([])
   service_account_id = google_service_account.ek[0].name
