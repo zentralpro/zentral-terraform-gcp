@@ -24,3 +24,8 @@ output "terraform_infra_service_account_email" {
 output "terraform_config_service_account_email" {
   value = length(google_service_account.terraform_config) > 0 ? google_service_account.terraform_config[0].email : null
 }
+
+output "namespace_tag_key" {
+  value       = one(google_tags_tag_key.namespace[*].id)
+  description = "ID (tagKeys/…) of the ztl-namespace tag key, or null"
+}

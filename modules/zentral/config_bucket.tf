@@ -191,6 +191,9 @@ resource "google_storage_bucket_object" "parameters_json" {
     raw_events_topic               = google_pubsub_topic.raw_events.id
     events_topic                   = google_pubsub_topic.events.id
     enriched_events_topic          = google_pubsub_topic.enriched_events.id
+    # namespaced deployments: the prefix and the tags of the subscriptions Zentral creates
+    pubsub_subscription_id_prefix = local.namespaced ? "${local.prefix}-" : null
+    pubsub_subscription_tags      = local.pubsub_subscription_tags
   })
 }
 

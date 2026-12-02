@@ -108,12 +108,27 @@ resource "google_project_iam_member" "worker_guest_attributes" {
 #
 # Pub/Sub
 #
-# Pub/Sub has no IAM conditions, and a subscription can only be created with a project-wide
-# permission, which would also let a deployment create subscriptions on the topics of the
-# others. So Terraform creates the subscriptions of the namespaced deployments, named
-# <namespace>-<Zentral subscription ID>, and the web and worker service accounts only get
-# access to the topics and subscriptions of their deployment. Zentral has to use these names:
-# see the subscription_id_prefix of its google_pubsub queues backend.
+# Like the AWS SQS queues: Terraform creates the subscriptions of the core workers, and Zentral
+# creates the subscriptions of its event stores. Pub/Sub has no IAM conditions on the resource
+# names, but it has them on the tags. The subscriptions of a namespaced deployment are named
+# <namespace>-<Zentral subscription ID> and tagged with its value of the ztl-namespace tag key of
+# the project (see the project module):
+#
+# - web and worker publish to the topics of the deployment;
+# - worker can create subscriptions in the project (pubsub.subscriptions.create cannot be
+#   scoped: the subscription does not exist yet), but only attach them to the enriched events
+#   topic of the deployment;
+# - worker can only consume, read and update the subscriptions tagged with the value of the
+#   deployment.
+#
+# Pub/Sub does not check the tag value given when a subscription is created: a deployment can
+# create a subscription with the value of another one, on its own topic. That only gives its own
+# events away. Zentral checks the topic of an existing subscription, so that another deployment
+# cannot make it read a subscription that it created first with the same name.
+#
+# The store subscriptions are not in the Terraform state, and a tag value with bindings cannot be
+# deleted: before destroying the deployment, delete the subscriptions of its enriched events topic
+# (gcloud pubsub topics list-subscriptions <namespace>-enriched-events-topic).
 #
 
 locals {
@@ -123,18 +138,12 @@ locals {
     enriched_events = google_pubsub_topic.enriched_events
   }
 
-  # the subscriptions of the Zentral workers: Zentral subscription ID → topic, ack deadline
-  pubsub_subscriptions = local.namespaced ? merge(
-    {
-      "raw-events-subscription"              = { topic = "raw_events", ack_deadline_seconds = 10 }
-      "events-subscription"                  = { topic = "events", ack_deadline_seconds = 10 }
-      "process-enriched-events-subscription" = { topic = "enriched_events", ack_deadline_seconds = 10 }
-    },
-    {
-      for slug, ack_deadline_seconds in var.pubsub_event_store_subscriptions :
-      "${slug}-store-enriched-events-subscription" => { topic = "enriched_events", ack_deadline_seconds = ack_deadline_seconds }
-    }
-  ) : {}
+  # the subscriptions of the core Zentral workers: Zentral subscription ID → topic
+  pubsub_subscriptions = local.namespaced ? {
+    "raw-events-subscription"              = "raw_events"
+    "events-subscription"                  = "events"
+    "process-enriched-events-subscription" = "enriched_events"
+  } : {}
 
   pubsub_publishers = local.namespaced ? {
     for pair in setproduct(keys(local.pubsub_topics), ["web", "worker"]) : "${pair[0]}/${pair[1]}" => {
@@ -142,6 +151,18 @@ locals {
       member = "serviceAccount:${pair[1] == "web" ? google_service_account.web.email : google_service_account.worker.email}"
     }
   } : {}
+
+  # the tags of the subscriptions, for Terraform and Zentral
+  pubsub_subscription_tags = local.namespaced ? {
+    (var.namespace_tag_key) = google_tags_tag_value.namespace[0].id
+  } : null
+}
+
+resource "google_tags_tag_value" "namespace" {
+  count       = local.namespaced ? 1 : 0
+  parent      = var.namespace_tag_key
+  short_name  = var.namespace
+  description = "Zentral ${var.namespace} deployment"
 }
 
 resource "google_pubsub_topic_iam_member" "tenant_publisher" {
@@ -155,10 +176,10 @@ resource "google_pubsub_topic_iam_member" "tenant_publisher" {
 resource "google_pubsub_subscription" "tenant" {
   for_each = local.pubsub_subscriptions
 
-  name                 = "${local.prefix}-${each.key}"
-  topic                = local.pubsub_topics[each.value.topic].id
-  labels               = local.namespace_only_labels
-  ack_deadline_seconds = each.value.ack_deadline_seconds
+  name   = "${local.prefix}-${each.key}"
+  topic  = local.pubsub_topics[each.value].id
+  labels = local.namespace_only_labels
+  tags   = local.pubsub_subscription_tags
 
   # like the subscriptions Zentral creates, but without the 31-day inactivity expiration
   expiration_policy {
@@ -166,7 +187,34 @@ resource "google_pubsub_subscription" "tenant" {
   }
 }
 
-# consume, and read and update the ack deadline, like Zentral does with its subscriptions
+# create the subscriptions of the event stores…
+resource "google_project_iam_custom_role" "pubsub_subscription_creator" {
+  count   = local.namespaced ? 1 : 0
+  role_id = "${local.custom_role_prefix}PubSubSubscriptionCreator"
+  title   = "${local.display_prefix} Pub/Sub subscription creator role"
+  permissions = [
+    "pubsub.subscriptions.create",
+    "pubsub.subscriptions.createTagBinding",
+  ]
+}
+
+resource "google_project_iam_member" "tenant_pubsub_subscription_creator" {
+  count   = local.namespaced ? 1 : 0
+  project = data.google_client_config.current.project
+  role    = google_project_iam_custom_role.pubsub_subscription_creator[0].id
+  member  = "serviceAccount:${google_service_account.worker.email}"
+}
+
+# …on the enriched events topic of the deployment only (pubsub.topics.attachSubscription)
+resource "google_pubsub_topic_iam_member" "tenant_worker_attach_subscription" {
+  count  = local.namespaced ? 1 : 0
+  topic  = google_pubsub_topic.enriched_events.id
+  role   = "roles/pubsub.subscriber"
+  member = "serviceAccount:${google_service_account.worker.email}"
+}
+
+# consume, and read and update the ack deadline, like Zentral does with its subscriptions, on the
+# subscriptions with the tag value of the deployment
 resource "google_project_iam_custom_role" "pubsub_subscriber" {
   count   = local.namespaced ? 1 : 0
   role_id = "${local.custom_role_prefix}PubSubSubscriber"
@@ -178,10 +226,15 @@ resource "google_project_iam_custom_role" "pubsub_subscriber" {
   ]
 }
 
-resource "google_pubsub_subscription_iam_member" "tenant_worker" {
-  for_each = local.pubsub_subscriptions
+resource "google_project_iam_member" "tenant_pubsub_subscriber" {
+  count   = local.namespaced ? 1 : 0
+  project = data.google_client_config.current.project
+  role    = google_project_iam_custom_role.pubsub_subscriber[0].id
+  member  = "serviceAccount:${google_service_account.worker.email}"
 
-  subscription = google_pubsub_subscription.tenant[each.key].name
-  role         = google_project_iam_custom_role.pubsub_subscriber[0].id
-  member       = "serviceAccount:${google_service_account.worker.email}"
+  condition {
+    title       = "${local.prefix}-subscriptions"
+    description = "The Pub/Sub subscriptions of the ${var.namespace} deployment"
+    expression  = "resource.matchTagId(\"${var.namespace_tag_key}\", \"${google_tags_tag_value.namespace[0].id}\")"
+  }
 }

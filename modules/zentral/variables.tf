@@ -465,13 +465,17 @@ variable "config_bucket_prefix" {
   }
 }
 
-variable "pubsub_event_store_subscriptions" {
+variable "namespace_tag_key" {
   description = <<EOT
-Namespaced deployments only. Slug → ack deadline in seconds of the Zentral event stores, for their
-<namespace>-<slug>-store-enriched-events-subscription Pub/Sub subscriptions: Terraform creates the
-subscriptions of the namespaced deployments. 60 for the stores with a batch size > 1, 10 otherwise.
+Namespaced deployments only. ID (tagKeys/…) of the ztl-namespace tag key of the project: the
+namespace_tag_key output of the project module. The deployment creates its value, and its service
+accounts can only use the Pub/Sub subscriptions tagged with it.
 EOT
-  type        = map(number)
-  default     = {}
-  nullable    = false
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.namespace == "ztl" || can(regex("^tagKeys/[0-9]+$", var.namespace_tag_key))
+    error_message = "A namespaced deployment needs the ID of the ztl-namespace tag key of the project (tagKeys/…), see the project module."
+  }
 }
