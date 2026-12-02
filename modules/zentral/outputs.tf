@@ -28,3 +28,25 @@ output "config_bucket_prefix" {
   value       = local.config_bucket_enabled ? var.config_bucket_prefix : null
   description = "Prefix of the objects in the config bucket, or null without one"
 }
+
+# for TLS automation, like the AWS zentral_ec2 module
+
+output "tls_privkey_secret" {
+  value       = google_secret_manager_secret.tls_privkey.id
+  description = "Resource name of the Secret Manager secret of the TLS private key"
+}
+
+output "tls_cert_bucket" {
+  value       = local.config_bucket_name
+  description = "Name of the bucket of the TLS certificate, or null without a config bucket"
+}
+
+output "tls_cert_bucket_key" {
+  value       = local.config_bucket_enabled ? "${var.config_bucket_prefix}tls_cert" : null
+  description = "Name of the TLS certificate object, or null without a config bucket"
+}
+
+output "tls_chain_bucket_key" {
+  value       = local.config_bucket_enabled ? "${var.config_bucket_prefix}tls_chain" : null
+  description = "Name of the TLS chain object, or null without a config bucket"
+}

@@ -15,7 +15,7 @@ Versions follow the git tags (`vX.Y.Z`). Changes before `v0.2.46` are only recor
   - `auto_cachain`: not written by Terraform;
   - `locks/`: for the write-once lock objects of the secrets written by ztl_admin.
 
-  Only the service accounts of the deployment can read the objects under its prefix (an IAM condition on the prefix when there is one). The instance service accounts can create objects under `locks/`. The `config_bucket_name` and `config_bucket_prefix` outputs.
+  Only the service accounts of the deployment can read the objects under its prefix (an IAM condition on the prefix when there is one). The instance service accounts can create objects under `locks/`. The `config_bucket_name` and `config_bucket_prefix` outputs, and, for the TLS automation, like on AWS, the `tls_privkey_secret`, `tls_cert_bucket`, `tls_cert_bucket_key` and `tls_chain_bucket_key` outputs. Without a config bucket, the last three are null.
 
   It needs ztl_admin with config bucket support on all the images. It cannot be enabled with the certbot cloud function (`certbot_cloud_function = true`): the default certbot archive, ztl_admin `v0.1.148` on `python310`, only reads and writes the project metadata, and the first gen Cloud Functions have no Python 3.14 runtime for a newer one. A deployment with the certbot cloud function stays on the project metadata. To move an existing deployment without a namespace and without the certbot cloud function:
   1. upgrade the images to a ztl_admin with config bucket support. It still reads the project metadata without `--set-sd-config-bucket`;
