@@ -271,8 +271,35 @@ resource "google_compute_region_backend_service" "web" {
   }
 }
 
-# nginx answers /favicon.ico, /robots.txt, the blocked paths, and closes the connections for the
-# other hosts, see the nginx configuration in the zentral-images repository.
+# The paths the AWS ALB answers with a 410, in a single RE2 regex for the URL map: AWS needs 3 rules
+# of 5 path patterns. Keep them in sync with the blocked_paths of the AWS alb module.
+locals {
+  alb_blocked_path_extensions = [
+    "aspx",
+    "cfm",
+    "cgi",
+    "env",
+    "exe",
+    "htaccess",
+    "html",
+    "jsp",
+    "jspa",
+    "php",
+    "sh",
+    "sql",
+    "yaml",
+    "yml",
+  ]
+}
+
+# Like the listener rules of the AWS ALB, the URL map answers some requests itself, before nginx:
+# - another host than the FQDN: 418, like the default action of the AWS HTTPS listener;
+# - /favicon.ico and the blocked paths: 410. The AWS ALB answers 204 for /favicon.ico, but an
+#   abort comes with a body, which a 204 must not have.
+# A URL map cannot return a fixed response with a body: a fault injection abort, for all the
+# requests of a route, returns the status without calling the backend service. /robots.txt needs a
+# body: nginx still answers it. nginx keeps the same rules, see the nginx configuration in the
+# zentral-images repository.
 resource "google_compute_region_url_map" "web" {
   count = local.alb ? 1 : 0
 
@@ -285,6 +312,51 @@ resource "google_compute_region_url_map" "web" {
   name            = "${local.prefix}-web-alb"
   region          = data.google_client_config.current.region
   default_service = google_compute_region_backend_service.web[0].id
+
+  # other hosts
+  default_route_action {
+    fault_injection_policy {
+      abort {
+        http_status = 418
+        percentage  = 100
+      }
+    }
+  }
+
+  # Unlike the classic Application Load Balancer, the port of the Host header is part of the match:
+  # without the second entry, "Host: FQDN:443" would get the 418.
+  host_rule {
+    hosts        = [var.fqdn, "${var.fqdn}:443"]
+    path_matcher = "zentral"
+  }
+
+  path_matcher {
+    name            = "zentral"
+    default_service = google_compute_region_backend_service.web[0].id
+
+    # /favicon.ico, or a blocked path
+    route_rules {
+      priority = 1
+      service  = google_compute_region_backend_service.web[0].id
+
+      match_rules {
+        full_path_match = "/favicon.ico"
+      }
+
+      match_rules {
+        regex_match = join("|", [for e in local.alb_blocked_path_extensions : ".*\\.${e}"])
+      }
+
+      route_action {
+        fault_injection_policy {
+          abort {
+            http_status = 410
+            percentage  = 100
+          }
+        }
+      }
+    }
+  }
 }
 
 # TLS 1.2 minimum, like the ELBSecurityPolicy-TLS13-1-2-2021-06 policy of the AWS ALB
