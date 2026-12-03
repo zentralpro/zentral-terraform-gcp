@@ -238,6 +238,8 @@ resource "google_compute_region_health_check" "web_alb" {
     port         = 80
     request_path = "/health_check/"
     # the server name of the Zentral nginx virtual host. The default one closes the connections.
+    # The AWS ALB target groups cannot set it: they send the IP address of the target, which
+    # ztl_admin adds to the server names and to the Django ALLOWED_HOSTS on AWS.
     host = var.fqdn
   }
 }
