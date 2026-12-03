@@ -14,42 +14,7 @@ resource "google_compute_firewall" "allow-iap-ssh" {
   target_tags = ["ssh"]
 }
 
-# allow http and https connection to the web tagged instances
-resource "google_compute_firewall" "allow-http-https" {
-  name        = "${local.firewall_prefix}allow-http-https"
-  description = "Allow 80 and 443 to 'web' tagged instances"
-  network     = google_compute_network.zentral.name
-
-  allow {
-    protocol = "tcp"
-    ports    = ["80", "443"]
-  }
-
-  source_ranges = ["0.0.0.0/0"]
-
-  target_tags = ["web"]
-}
-
-# allow network load balancer health checks to the web tagged instances
-# see https://cloud.google.com/load-balancing/docs/health-check-concepts#ip-ranges
-resource "google_compute_firewall" "allow-network-lb-health-checks" {
-  name        = "${local.firewall_prefix}allow-network-lb-health-checks"
-  description = "Allow the network LB to do health checks on the web instances"
-  network     = google_compute_network.zentral.name
-
-  allow {
-    protocol = "tcp"
-    ports    = ["8080"]
-  }
-
-  source_ranges = [
-    "35.191.0.0/16",
-    "209.85.152.0/22",
-    "209.85.204.0/22",
-  ]
-
-  target_tags = ["web"]
-}
+# The firewall rules of the load balancer, NLB or ALB, are in the zentral module (lb_type).
 
 # allow autohealing health checks to the web tagged instances
 # see https://cloud.google.com/load-balancing/docs/health-check-concepts#ip-ranges

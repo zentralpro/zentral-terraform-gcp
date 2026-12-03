@@ -153,14 +153,16 @@ resource "google_storage_bucket_object" "parameters_json" {
   bucket       = local.config_bucket_name
   name         = "${var.config_bucket_prefix}parameters.json"
   content_type = "application/json"
-  content = jsonencode({
+  # lb_type only with the ALB: ztl_admin defaults to the NLB, and the parameters of the NLB
+  # deployments do not change.
+  content = jsonencode(merge({
     # configuration
     admin_email                    = var.admin_email
     admin_username                 = var.admin_username
     fqdn                           = var.fqdn
     fqdn_mtls                      = var.fqdn_mtls
     distribute_tls_server_certs    = local.distribute_tls_server_certs
-    nginx_http_realip              = { set_real_ip_from = var.set_real_ip_from, real_ip_header = var.real_ip_header == "UNDEFINED" ? null : var.real_ip_header }
+    nginx_http_realip              = jsondecode(local.nginx_http_realip)
     origin_pull_ca_pem             = var.origin_pull_ca_pem
     collect_nginx_access_log       = var.collect_nginx_access_log
     geolite2_account_id            = var.geolite2_account_id
@@ -194,7 +196,7 @@ resource "google_storage_bucket_object" "parameters_json" {
     # namespaced deployments: the prefix and the tags of the subscriptions Zentral creates
     pubsub_subscription_id_prefix = local.namespaced ? "${local.prefix}-" : null
     pubsub_subscription_tags      = local.pubsub_subscription_tags
-  })
+  }, local.alb ? { lb_type = var.lb_type } : {}))
 }
 
 resource "google_storage_bucket_object" "base_json" {

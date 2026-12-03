@@ -27,6 +27,8 @@ resource "google_project_iam_member" "terraform_infra" {
     "roles/cloudsql.admin",
     "roles/storage.admin",
     "roles/cloudkms.admin",
+    # certificate of the Application Load Balancer: create, use and delete
+    "roles/certificatemanager.owner",
     # cloud function
     "roles/appengine.appAdmin",
     "roles/appengine.appCreator",

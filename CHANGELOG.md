@@ -9,6 +9,19 @@ Versions follow the git tags (`vX.Y.Z`). Changes before `v0.2.46` are only recor
 
 ### Added
 
+- `modules/zentral`: an optional regional external Application Load Balancer, like the AWS `alb` module, with `lb_type = "ALB"` (default `"NLB"`: the network load balancer). Required with a namespace. `lb_type` is only set in `modules/zentral`, which now also creates the firewall rules of the load balancer: the two rules of the network load balancer move from `modules/vpc` to `modules/zentral`, with two `moved` blocks to add to the root module (see below). With them, existing deployments plan no changes, except these moves and the moves of the target pool and its legacy health check, which got a `count`, to their `[0]` instance. The ALB:
+  - terminates TLS with a Certificate Manager certificate (`lb_certificate`): by default a regional Google-managed certificate with a regional `PER_PROJECT_RECORD` DNS authorization, like the ACM certificate of the AWS ALB. Add the `lb_dns_authorization_record` output, a CNAME record, to the DNS zone of the FQDN (in Cloudflare: DNS only, not proxied): Google Trust Services issues and renews the certificate once it is there. Or `"self-managed"`, from `tls_cert`, `tls_chain` and `tls_privkey` (the key is a write-only argument, not stored in the state for this resource); renewing it means applying again;
+  - connects to nginx with HTTP on port 80, like the AWS ALB: ztl_admin configures nginx like behind the AWS ALB when the configuration has `lb_type = "ALB"` (`zentral_lb_type` project metadata item, or `lb_type` in `parameters.json`, only written with the ALB), and takes the client address from `X-Forwarded-For`: Terraform adds the proxy-only subnet and the address of the load balancer to `nginx_http_realip`, with `real_ip_recursive`. Another `real_ip_header` (e.g. `CF-Connecting-IP`) is refused with the ALB: nginx cannot tell whether a proxy in front of the ALB or a client connecting to it directly set it. Behind Cloudflare, which appends to `X-Forwarded-For`, put the Cloudflare ranges in `set_real_ip_from`: IP addresses or CIDR blocks only, and not `/0`, with the ALB. nginx keeps the connections of the load balancer open for 620s: the ALB keeps its backend connections for 600s. Google encrypts the traffic between the proxies and the instance group backends at the network level;
+  - health checks `/health_check/` on port 80, every 35s, like the AWS ALB target groups; 70s connection draining; a 300s backend timeout (`lb_backend_timeout`: a request and response timeout, not an idle timeout like on AWS); TLS 1.2 minimum (`lb_ssl_policy_profile`, default `MODERN`); port 80 redirects to HTTPS; an optional regional Cloud Armor policy (`lb_security_policy`, off by default); optional request logs (`lb_access_logs_enabled`);
+  - uses the same static IP address as the network load balancer;
+  - needs a proxy-only subnet, `proxy_only_subnet_cidr` (a `/26` or larger range of the network, e.g. `10.0.2.0/23`), which `modules/zentral` creates with the `allow-alb-proxies` and `allow-alb-health-checks` firewall rules on port 80. They replace the rules of the network load balancer (ports 80 and 443 from anywhere, health checks on port 8080);
+  - needs the Certificate Manager API, `certificatemanager.googleapis.com`, and the `roles/certificatemanager.owner` role for the `terraform-infra` service account: `modules/project` now enables the API and gives the role;
+  - needs a ztl_admin release with the GCP ALB support on the web images (TODO: version).
+
+  Not with the ALB: `fqdn_mtls` (no mTLS behind the ALB yet: it will need a Certificate Manager trust config and a server TLS policy on the HTTPS proxy), `origin_pull_ca_pem` (nginx does not terminate TLS any more), and `distribute_tls_server_certs` with the Google-managed certificate (Zentral would distribute another certificate than the one the load balancer serves). The `lb_type`, `lb_dns_authorization_record` and `lb_certificate_id` outputs.
+
+  Zentral still uses a certificate and its key, when it has one (`tls_cert`, `tls_chain`, `tls_privkey`, or the certbot cloud function): to sign the configuration profiles (MDM, Santa, osquery), and for the root CA payload of the MDM enrollment profiles. Like behind the AWS ALB, where the certificate is only used for signing. Removing the certbot cloud function therefore needs another source for this certificate, or Zentral settings without it (`distribute_tls_chain = false` in the MDM app, unsigned profiles). The certbot cloud function is a first generation Cloud Function on `python310`, which GCP removes on 2027-04-04; current ztl_admin releases need Python 3.14, which only second generation functions have.
+
 - `com.zentral.manifest.json`: what a deployment of these modules needs beside them, like in the Zentral repository: ztl_admin `0.1.222` and Zentral `v2026.5.29` in the images. Both are only needed for the config bucket and the namespaced deployments, which the notes say: a requirement cannot be conditional. Nothing reads this manifest yet.
 - `modules/project`: `namespace_tag_key = true` creates the `ztl-namespace` tag key of a project shared by namespaced deployments, and gives the tag admin and tag user roles to the `terraform-infra` service account. Its ID is the `namespace_tag_key` output. Default `false`: nothing changes.
 - `modules/zentral`: tenant-scoped IAM for the namespaced deployments, so that several of them can share a GCP project. A deployment in the default namespace is alone in its project and keeps its authoritative project-wide bindings: it plans no changes (the bindings that got a `count` move to their `[0]` instance). With a namespace:
@@ -141,3 +154,52 @@ The monitoring instance, its boot disk and its two data disks are replaced, beca
 4. Once the monitoring instance works, delete the snapshots and remove the two variables. Once the disks exist, removing the variables does not change anything.
 
 The disk utilization alert of `modules/monitoring` now covers the root partition of both disk interfaces (`/dev/sda1` and `/dev/nvme0n1p1`). Applying it updates the alert policy in place.
+
+### Moving the firewall rules of the load balancer to `modules/zentral`
+
+The `allow-http-https` and `allow-network-lb-health-checks` firewall rules of the network load balancer are now created by `modules/zentral`, with the other resources of the load balancer. Before the first `plan` with this release, add these two blocks to the root module, next to the `vpc` and `zentral` modules (in the example):
+
+```hcl
+moved {
+  from = module.vpc.google_compute_firewall.allow-http-https
+  to   = module.zentral.google_compute_firewall.allow-http-https[0]
+}
+
+moved {
+  from = module.vpc.google_compute_firewall.allow-network-lb-health-checks
+  to   = module.zentral.google_compute_firewall.allow-network-lb-health-checks[0]
+}
+```
+
+Use the names of your modules if they are not `vpc` and `zentral`. The `plan` must only move the two rules, and change nothing else in them. Without these blocks, it destroys the two rules in `modules/vpc` and creates them again, with the same names, in `modules/zentral`: the apply can fail because the rules already exist, or cut the traffic of the network load balancer until they are created again.
+
+### Moving an existing deployment to the Application Load Balancer
+
+The switch replaces the forwarding rule of the static IP address: the DNS records do not change. The web instances are replaced at the same time, because nginx does not work the same way behind the two load balancers: **the service is down from the deletion of the network load balancer forwarding rule until the first new web instance passes the ALB health check, and degraded until the rolling update is done.** Plan it as a maintenance window.
+
+1. Build and deploy images with a ztl_admin release that has the GCP ALB support. Behind the network load balancer, nothing changes. Apply `modules/project`: it enables the Certificate Manager API, `certificatemanager.googleapis.com`, and gives the `roles/certificatemanager.owner` role to the `terraform-infra` service account. If the project is not managed with `modules/project`, enable the API by hand (`gcloud services enable certificatemanager.googleapis.com --project PROJECT_ID`), or with a separate `google_project_service` resource in the root module that no module depends on. **Do not add it to a `google_project_service` resource that the modules depend on**, like the `service` list of the example: with a change pending on it, Terraform reads all the data sources of the modules at apply time, and plans to replace most of the deployment.
+2. Issue the certificate before the switch. In the `zentral` module:
+
+   ```hcl
+   lb_certificate = "managed"
+   ```
+
+   Apply: it only creates the DNS authorization and the certificate. Right after, add the `lb_dns_authorization_record` output to the DNS zone of the FQDN, a CNAME record (DNS only in Cloudflare, and the only record on that name), and wait until the certificate is `ACTIVE`. It can take about an hour. Recreate it (`terraform apply -replace='module.zentral.google_certificate_manager_certificate.web_managed[0]'`) only if it is `FAILED`, or still not `ACTIVE` after more than an hour:
+
+   ```bash
+   gcloud certificate-manager certificates describe ztl-web-certificate --location REGION --format 'value(managed.state)'
+   ```
+
+3. Remove `fqdn_mtls`, `origin_pull_ca_pem` and `distribute_tls_server_certs`, if they are set. Then, in the `zentral` module, the ALB and an unused range of the network for its proxy-only subnet:
+
+   ```hcl
+   lb_type                = "ALB"
+   proxy_only_subnet_cidr = "10.0.2.0/23"
+   ```
+
+   `lb_certificate` can stay, or be removed: `"managed"` is the default with the ALB. Run `plan`: it must replace `google_compute_forwarding_rule.web`, on the same address, and the web instance template, create the proxy-only subnet and the two firewall rules of the ALB, and destroy the target pool, its health check and the two firewall rules of the network load balancer. Apply. Terraform builds the ALB, deletes the network load balancer forwarding rule, and creates the ALB one on the same address. The web managed instance group replaces the instances: the old ones fail the ALB health check (port 80 only redirects to HTTPS), the new ones get the ALB configuration.
+4. Check `https://FQDN`, the certificate (issued by Google Trust Services), the client addresses in the nginx access log, and the health of the instances in the backend service:
+
+   ```bash
+   gcloud compute backend-services get-health ztl-web-alb-backend-service --region REGION
+   ```

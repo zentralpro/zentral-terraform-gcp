@@ -107,11 +107,17 @@ resource "google_compute_project_metadata_item" "distribute_tls_server_certs" {
 resource "google_compute_project_metadata_item" "nginx_http_realip" {
   count = local.project_metadata_count
 
-  key = "${local.metadata_key_prefix}nginx_http_realip"
-  value = jsonencode({
-    set_real_ip_from = var.set_real_ip_from,
-    real_ip_header   = var.real_ip_header == "UNDEFINED" ? null : var.real_ip_header
-  })
+  key   = "${local.metadata_key_prefix}nginx_http_realip"
+  value = local.nginx_http_realip
+}
+
+# The load balancer type, like the lb_type parameter on AWS. Only with the ALB: ztl_admin defaults
+# to the NLB, and the NLB deployments plan no changes.
+resource "google_compute_project_metadata_item" "lb_type" {
+  count = local.alb ? local.project_metadata_count : 0
+
+  key   = "${local.metadata_key_prefix}lb_type"
+  value = var.lb_type
 }
 
 resource "google_compute_project_metadata_item" "origin_pull_ca_pem" {

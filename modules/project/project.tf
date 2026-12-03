@@ -28,3 +28,12 @@ resource "google_project_service" "iam_credentials" {
   service            = "iamcredentials.googleapis.com"
   disable_on_destroy = false
 }
+
+# certificate of the Application Load Balancer (lb_type = "ALB" in the zentral module). Enabled
+# here, with the roles/certificatemanager.owner role of the terraform-infra service account, so that
+# the deployment does not have to change its own google_project_service resources.
+resource "google_project_service" "certificate_manager" {
+  project            = google_project.this.project_id
+  service            = "certificatemanager.googleapis.com"
+  disable_on_destroy = false
+}

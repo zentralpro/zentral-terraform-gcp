@@ -30,9 +30,11 @@ resource "google_compute_instance_template" "web" {
 
   machine_type = var.web_machine_type
   tags         = ["web", "ssh"]
+  # the ztl-lb-type label replaces the web instances when the load balancer type changes: ztl_admin
+  # configures nginx for it when the instances start.
   labels = merge({
     ztl-sa-short-name = "web"
-  }, local.namespace_labels)
+  }, local.namespace_labels, local.alb ? { ztl-lb-type = "alb" } : {})
 
   disk {
     source_image = element(concat(
@@ -88,8 +90,17 @@ resource "google_compute_region_instance_group_manager" "web" {
   region                    = data.google_client_config.current.region
   distribution_policy_zones = var.web_mig_distribution_policy_zones
 
-  target_pools = [google_compute_target_pool.web.id]
+  target_pools = local.alb ? [] : [google_compute_target_pool.web[0].id]
   target_size  = var.web_mig_target_size
+
+  # nginx, for the backend service of the ALB
+  dynamic "named_port" {
+    for_each = local.alb ? [1] : []
+    content {
+      name = "http"
+      port = 80
+    }
+  }
 
   version {
     instance_template = google_compute_instance_template.web.id

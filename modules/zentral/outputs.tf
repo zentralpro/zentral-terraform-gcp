@@ -10,6 +10,21 @@ output "lb_ip" {
   value = google_compute_address.zentral.address
 }
 
+output "lb_type" {
+  value       = var.lb_type
+  description = "The load balancer type, NLB or ALB"
+}
+
+output "lb_dns_authorization_record" {
+  value       = one(flatten(google_certificate_manager_dns_authorization.web[*].dns_resource_record))
+  description = "With the Google-managed certificate of the ALB, the CNAME record (name, type, data) to add to the DNS zone of the FQDN, for the issuance and the renewals of the certificate. null without one."
+}
+
+output "lb_certificate_id" {
+  value       = local.lb_certificate_id
+  description = "ID of the Certificate Manager certificate of the ALB, or null"
+}
+
 output "dist_bucket" {
   value = google_storage_bucket.dist.name
 }

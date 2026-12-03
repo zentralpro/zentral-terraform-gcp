@@ -479,3 +479,170 @@ EOT
     error_message = "A namespaced deployment needs the ID of the ztl-namespace tag key of the project (tagKeys/…), see the project module."
   }
 }
+
+# Load balancer, see load_balancer.tf
+
+variable "lb_type" {
+  description = <<EOT
+The load balancer of the web instances, like the AWS alb and nlb modules:
+- "NLB": the network load balancer, TCP passthrough. nginx terminates TLS with the certificate of
+  the deployment (tls_cert, or the certbot cloud function), and verifies the client certificates
+  of the mTLS FQDN;
+- "ALB": the regional external Application Load Balancer. It terminates TLS with a Certificate
+  Manager certificate (lb_certificate), and connects to nginx with HTTP on port 80, like the AWS
+  ALB. No mTLS yet. It needs a proxy-only subnet (proxy_only_subnet_cidr).
+This module creates the firewall rules of the load balancer, and the proxy-only subnet of the ALB.
+Required: "ALB" with a namespace. To switch an existing deployment, see the CHANGELOG.
+EOT
+  type        = string
+  default     = "NLB"
+  nullable    = false
+
+  validation {
+    condition     = contains(["NLB", "ALB"], var.lb_type)
+    error_message = "The lb_type must be \"NLB\" or \"ALB\"."
+  }
+
+  validation {
+    condition     = var.namespace == "ztl" || var.lb_type == "ALB"
+    error_message = "A namespaced deployment must be behind the Application Load Balancer: set lb_type = \"ALB\"."
+  }
+
+  # The mTLS FQDN needs nginx to verify the client certificates, behind the network load balancer.
+  # TODO: mTLS on the ALB, with a Certificate Manager trust config and a server TLS policy.
+  validation {
+    condition     = var.lb_type == "NLB" || var.fqdn_mtls == "UNDEFINED"
+    error_message = "No mTLS behind the Application Load Balancer yet: the mTLS FQDN needs nginx to verify the client certificates. Keep lb_type = \"NLB\", or remove fqdn_mtls."
+  }
+
+  # Authenticated origin pulls need nginx to terminate TLS.
+  validation {
+    condition     = var.lb_type == "NLB" || var.origin_pull_ca_pem == "UNDEFINED"
+    error_message = "No authenticated origin pulls (origin_pull_ca_pem) behind the Application Load Balancer: nginx does not terminate TLS any more."
+  }
+
+  # Behind the ALB, nginx only sees the connections of the proxies: it cannot tell whether a header
+  # like CF-Connecting-IP was set by a proxy in front of the ALB or by a client connecting to the
+  # ALB directly. Only X-Forwarded-For can be trusted, read from the right (real_ip_recursive): the
+  # ALB appends the address of each client, a proxy in front of it included.
+  validation {
+    condition = (
+      var.lb_type == "NLB"
+      || contains(["undefined", "x-forwarded-for"], lower(coalesce(var.real_ip_header, "UNDEFINED")))
+    )
+    error_message = "Behind the Application Load Balancer, only X-Forwarded-For (the default) can carry the client address: remove real_ip_header. Behind Cloudflare, put the Cloudflare ranges in set_real_ip_from."
+  }
+
+  # The addresses in set_real_ip_from are the proxies in front of the ALB, e.g. Cloudflare. Trusting
+  # all of them would let any client choose its address in X-Forwarded-For.
+  validation {
+    condition = var.lb_type == "NLB" || alltrue([
+      for a in var.set_real_ip_from :
+      can(cidrhost(strcontains(a, "/") ? a : (strcontains(a, ":") ? "${a}/128" : "${a}/32"), 0))
+      && !endswith(a, "/0")
+    ])
+    error_message = "Behind the Application Load Balancer, set_real_ip_from must only have IP addresses or CIDR blocks of the proxies in front of it, e.g. the Cloudflare ranges, and not /0."
+  }
+
+  validation {
+    condition     = var.lb_type == "NLB" || var.proxy_only_subnet_cidr != null
+    error_message = "The Application Load Balancer needs a proxy-only subnet: set proxy_only_subnet_cidr."
+  }
+}
+
+variable "lb_certificate" {
+  description = <<EOT
+The certificate of the Application Load Balancer, in Certificate Manager:
+- "managed": a Google-managed certificate for the FQDN, with a DNS authorization, like the ACM
+  certificate of the AWS ALB. Add the lb_dns_authorization_record CNAME record to the DNS zone of
+  the FQDN: the certificate is issued, and renewed, once it is there. No certbot cloud function
+  needed;
+- "self-managed": the certificate in tls_cert, tls_chain and tls_privkey. Renewing it means
+  applying again with the new one.
+null: "managed" with the ALB, nothing with the NLB. Set it to "managed" with lb_type = "NLB" to
+issue the certificate before the switch to the ALB.
+EOT
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.lb_certificate == null || contains(["managed", "self-managed"], coalesce(var.lb_certificate, "-"))
+    error_message = "The lb_certificate must be \"managed\", \"self-managed\", or null."
+  }
+
+  validation {
+    condition = (
+      var.lb_certificate != "self-managed"
+      || (var.tls_cert != "UNDEFINED" && var.tls_chain != "UNDEFINED" && var.tls_privkey != "UNDEFINED")
+    )
+    error_message = "A self-managed certificate needs tls_cert, tls_chain and tls_privkey."
+  }
+
+  # Zentral distributes its own certificate (tls_cert) to the agents, for pinning: it is not the
+  # one the load balancer serves.
+  validation {
+    condition = (
+      var.lb_type == "NLB"
+      || coalesce(var.lb_certificate, "managed") != "managed"
+      || !contains(["1", "true"], lower(tostring(var.distribute_tls_server_certs)))
+    )
+    error_message = "distribute_tls_server_certs cannot be set with the Google-managed certificate of the Application Load Balancer: Zentral would distribute another certificate than the one the load balancer serves."
+  }
+}
+
+variable "proxy_only_subnet_cidr" {
+  description = <<EOT
+CIDR block of the proxy-only subnet (REGIONAL_MANAGED_PROXY) of the ALB, created by this module in
+the network of the deployment, e.g. "10.0.2.0/23": /26 or larger, /23 recommended by Google, not
+overlapping the other subnets of the network. Required with the ALB: nginx trusts the
+X-Forwarded-For header of the connections from there.
+EOT
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.proxy_only_subnet_cidr == null || can(cidrnetmask(var.proxy_only_subnet_cidr))
+    error_message = "The proxy_only_subnet_cidr must be an IPv4 CIDR block."
+  }
+
+  validation {
+    condition     = var.proxy_only_subnet_cidr == null || try(tonumber(split("/", var.proxy_only_subnet_cidr)[1]) <= 26, false)
+    error_message = "The proxy-only subnet needs at least 64 addresses: /26 or larger."
+  }
+}
+
+variable "lb_ssl_policy_profile" {
+  description = "Profile of the regional SSL policy of the ALB, with TLS 1.2 minimum, like the ELBSecurityPolicy-TLS13-1-2-2021-06 policy of the AWS ALB. See https://cloud.google.com/load-balancing/docs/ssl-policies-concepts"
+  type        = string
+  default     = "MODERN"
+  nullable    = false
+
+  validation {
+    condition     = contains(["COMPATIBLE", "MODERN", "RESTRICTED"], var.lb_ssl_policy_profile)
+    error_message = "The lb_ssl_policy_profile must be COMPATIBLE, MODERN or RESTRICTED."
+  }
+}
+
+variable "lb_security_policy" {
+  description = "ID of a regional Cloud Armor security policy (google_compute_region_security_policy) for the backend service of the ALB, like the WAF of the AWS ALB. null: none."
+  type        = string
+  default     = null
+}
+
+variable "lb_backend_timeout" {
+  description = <<EOT
+Seconds the ALB waits for the complete response of a web instance, upload included: a request and
+response timeout, not an idle timeout like the 60s of the AWS ALB. nginx answers 504 after 60s
+without a response from Zentral, and the console and API accept 500 MB uploads.
+EOT
+  type        = number
+  default     = 300
+  nullable    = false
+}
+
+variable "lb_access_logs_enabled" {
+  description = "Log the requests of the ALB in Cloud Logging, like the access logs of the AWS ALB (all of them, billed by volume)."
+  type        = bool
+  default     = false
+  nullable    = false
+}

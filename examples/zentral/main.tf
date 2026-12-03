@@ -44,7 +44,7 @@ resource "google_project_service" "service" {
 
 # the zentral VPC
 module "vpc" {
-  source = "git@github.com:zentralpro/zentral-terraform-gcp.git//modules/vpc?ref=v0.2.39"
+  source = "git@github.com:zentralpro/zentral-terraform-gcp.git//modules/vpc?ref=v0.3.0"
 
   depends_on = [
     google_project_service.service
@@ -61,7 +61,7 @@ module "vpc" {
 
 # the main zentral module
 module "zentral" {
-  source = "git@github.com:zentralpro/zentral-terraform-gcp.git//modules/zentral?ref=v0.2.39"
+  source = "git@github.com:zentralpro/zentral-terraform-gcp.git//modules/zentral?ref=v0.3.0"
 
   depends_on = [
     google_project_service.service
@@ -69,6 +69,16 @@ module "zentral" {
 
   network_id      = module.vpc.network_id
   subnetwork_name = module.vpc.subnetwork_name
+
+  # Load balancer: "NLB" (default), or "ALB", the regional external Application Load Balancer,
+  # like on AWS. This module also creates its firewall rules and, for the ALB, its proxy-only
+  # subnet: /26 or larger, not overlapping the other subnets of the network.
+  # See the CHANGELOG to switch an existing deployment.
+  # lb_type                = "NLB"
+  # proxy_only_subnet_cidr = "10.0.2.0/23"
+  # Certificate of the ALB: "managed" (default with the ALB, add the lb_dns_authorization_record
+  # output to the DNS zone), or "self-managed" (tls_cert, tls_chain, tls_privkey).
+  # lb_certificate = "managed"
 
   # a list of google users (emails) which will be given
   # access to the project for maintenance and support
@@ -322,9 +332,21 @@ module "zentral" {
   # destroy_all_resources = false
 }
 
+# The firewall rules of the load balancer moved from the vpc module to the zentral module.
+# Nothing to do for a new deployment.
+moved {
+  from = module.vpc.google_compute_firewall.allow-http-https
+  to   = module.zentral.google_compute_firewall.allow-http-https[0]
+}
+
+moved {
+  from = module.vpc.google_compute_firewall.allow-network-lb-health-checks
+  to   = module.zentral.google_compute_firewall.allow-network-lb-health-checks[0]
+}
+
 # the monitoring module
 module "monitoring" {
-  source = "git@github.com:zentralpro/zentral-terraform-gcp.git//modules/monitoring?ref=v0.2.39"
+  source = "git@github.com:zentralpro/zentral-terraform-gcp.git//modules/monitoring?ref=v0.3.0"
 
   # list of email addresses for the alert notifications
   # email_addresses = []
@@ -351,7 +373,7 @@ module "monitoring" {
 # Once you have setup a Zentral service account with the required permissions,
 # you can use the scheduled_api_calls module.
 # module "scheduled_api_calls" {
-#   source = "git@github.com:zentralpro/zentral-terraform-gcp.git//modules/scheduled_api_calls?ref=v0.2.39"
+#   source = "git@github.com:zentralpro/zentral-terraform-gcp.git//modules/scheduled_api_calls?ref=v0.3.0"
 #
 #   fqdn = module.zentral.fqdn
 #
