@@ -7,6 +7,10 @@ Versions follow the git tags (`vX.Y.Z`). Changes before `v0.2.46` are only recor
 
 ## [Unreleased]
 
+### Added
+
+- `docs/upgrade-v0.2.46-nlb-to-v0.3.0-alb.md`: a playbook to upgrade a `v0.2.46` deployment on amd64 behind the network load balancer to `v0.3.0` on arm64 behind the Application Load Balancer, with the Cloudflare options, as rehearsed on a test project.
+
 ## [0.3.0] - 2026-12-04
 
 ### Added
