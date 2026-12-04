@@ -32,7 +32,7 @@ ztl_admin `0.1.224` matters for this upgrade:
 | 3 | Choose the Cloudflare option | none |
 | 4 | Switch to the ALB, in a maintenance window | **outage of about 3m45s** |
 | 5 | Optional: Authenticated Origin Pulls on the ALB | about 40s of rejected requests, once |
-| 6 | Remove the certbot cloud function | none |
+| 6 | Remove the certbot cloud function | none (no failed request during the web rolling update) |
 | 7 | Cleanup | none |
 
 ## Before you start
@@ -356,7 +356,9 @@ If the MDM app is configured, set `distribute_tls_chain = false` in its `base.js
 
 ### 1. Edit the root module
 
-In the `zentral` module, remove `certbot_cloud_function = true` and `cloudflare_api_token`, and the `cloudflare_api_token` variable of the root module.
+- In the `zentral` module, remove `certbot_cloud_function = true` and `cloudflare_api_token`, and remove the `cloudflare_api_token` variable of the root module.
+- Set `tls_cert`, `tls_chain` and `tls_privkey` to `"UNDEFINED"`, or delete the certificate files they read (`cfg/cert.pem`, `cfg/chain.pem` and `cfg/privkey.pem` in the example, which falls back to `"UNDEFINED"` without them). Otherwise step 3 writes the old private key back.
+- Remove any `import` block of `module.zentral.google_app_engine_application.certbot[0]`: the plan fails on an import target that no longer exists.
 
 ### 2. Plan and apply
 
@@ -364,7 +366,14 @@ In the `zentral` module, remove `certbot_cloud_function = true` and `cloudflare_
 terraform plan -out certbot.tfplan
 ```
 
-It destroys the certbot Cloud Function, its Cloud Scheduler job, Pub/Sub topic, service account, custom role and IAM bindings, and the Cloudflare API token secret. It also destroys `google_app_engine_application.certbot`: GCP cannot delete an App Engine application, so Terraform only removes it from the state. Nothing else changes. Then:
+It destroys 13 resources, and changes nothing else:
+
+- the certbot Cloud Function, its Cloud Scheduler job, its Pub/Sub topic and `time_static.certbot_schedule_origin`;
+- the certbot service account, its custom role and IAM binding, and its two IAM members on the `ztl-tls-privkey` secret;
+- the Cloudflare API token secret, its version and its IAM member;
+- `google_app_engine_application.certbot`: GCP cannot delete an App Engine application, so Terraform only removes it from the state. It stays in the project, without services, and costs nothing.
+
+The plan no longer needs the Cloudflare API token. Then:
 
 ```bash
 terraform apply certbot.tfplan
@@ -372,16 +381,22 @@ terraform apply certbot.tfplan
 
 ### 3. Clear the last certificate
 
-Terraform does not manage the values certbot wrote: the certificate, its chain and its private key stay in the project metadata and in Secret Manager. Replace them with `UNDEFINED`, which ztl_admin treats as no value:
+Terraform does not manage the values certbot wrote: the certificate and its chain stay in the project metadata, and the private key in Secret Manager. Replace the metadata values with `UNDEFINED`, which ztl_admin treats as no value:
 
 ```bash
 gcloud compute project-info add-metadata --metadata zentral_tls_cert=UNDEFINED,zentral_tls_chain=UNDEFINED
-printf UNDEFINED | gcloud secrets versions add ztl-tls-privkey --data-file=-
 ```
 
-Then disable the older versions of `ztl-tls-privkey`, which hold the private keys:
+Have Terraform write a new version of the private key secret, `UNDEFINED`, from the step 1 values:
 
 ```bash
+terraform apply -replace=module.zentral.google_secret_manager_secret_version.tls_privkey
+```
+
+It adds 1 resource and destroys 1: the version Terraform managed. Check that the latest version is `UNDEFINED`, then disable the versions certbot added, which hold the old private keys. Never disable the latest version, which Terraform manages:
+
+```bash
+gcloud secrets versions access latest --secret ztl-tls-privkey
 gcloud secrets versions list ztl-tls-privkey
 gcloud secrets versions disable VERSION --secret ztl-tls-privkey
 ```
@@ -395,13 +410,16 @@ gcloud compute instance-groups managed rolling-action replace ztl-web-mig --regi
 gcloud compute instance-groups managed rolling-action replace ztl-worker-mig --region REGION
 ```
 
-The web rolling update loses no requests behind the ALB.
+The web rolling update loses no requests behind the ALB: in the rehearsal, all 216 probe requests answered, and both groups were stable after about 5 minutes.
 
 ### 5. Check
 
 - The site works, with the Google-managed certificate.
-- A Santa configuration profile downloads, unsigned.
-- Revoke the Cloudflare API token in Cloudflare.
+- The setup log of the new web instances says "No TLS private key found, skip TLS configuration", and finishes without errors.
+- `/home/zentral/conf/base.json` on a new instance has no `tls_fullchain` or `tls_privkey`.
+- A Santa configuration profile downloads, unsigned. Zentral logs "Could not sign payload: missing tls privkey".
+- Revoke the Cloudflare API token in Cloudflare, if nothing else uses it.
+- Optionally, delete the `gcf-sources-PROJECT_NUMBER-REGION` bucket, which holds the source of the certbot function.
 
 ## Phase 7: cleanup
 
