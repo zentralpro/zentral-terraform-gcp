@@ -85,18 +85,26 @@ gcloud compute snapshots create ztl-monitoring-grafana-data-20261204 --source-di
 ### 2. Edit the root module
 
 1. **Module sources:** `?ref=v0.2.46` becomes `?ref=v0.3.0` on the `vpc`, `zentral` and `monitoring` modules (and `scheduled_api_calls`, if you use it).
-2. **Certificate Manager API, in its own resource:**
+2. **The Certificate Manager and Network Security APIs, in their own resources:**
 
    ```hcl
    # Not in the service list the modules depend on: a pending change there
    # makes Terraform plan to replace most of the deployment.
+
+   # The certificate of the ALB
    resource "google_project_service" "certificate_manager" {
      service            = "certificatemanager.googleapis.com"
      disable_on_destroy = false
    }
+
+   # The client certificates of the Authenticated Origin Pulls on the ALB (phase 5)
+   resource "google_project_service" "network_security" {
+     service            = "networksecurity.googleapis.com"
+     disable_on_destroy = false
+   }
    ```
 
-   Do not add it to the `google_project_service` list that the modules have in `depends_on`. With a change pending on it, Terraform reads all the data sources of the modules at apply time, and plans to replace most of the deployment. The account that applies the root module needs `roles/certificatemanager.owner` (`modules/project` v0.3.0 gives it to `terraform-infra`).
+   Do not add them to the `google_project_service` list that the modules have in `depends_on`. With a change pending on it, Terraform reads all the data sources of the modules at apply time, and plans to replace most of the deployment. The account that applies the root module needs `roles/certificatemanager.owner` and `roles/networksecurity.editor` (`modules/project` v0.3.0 gives both to `terraform-infra`). The Network Security API is only used with option C (phase 3), but enabling it now saves an apply later.
 3. **Remove EK and Vault:** every `ek_*` and `vault_*` argument of the `zentral` module, `vault_image` included. In `modules/project`, remove `add_required_es_roles`, if it is set.
 4. **arm64 machine types and images,** in the `zentral` module:
 
@@ -161,10 +169,10 @@ Check the plan:
 - **moves:** the two firewall rules, and the resources that got a `count` (to their `[0]` instance). In the rehearsal: 40 moves;
 - **in place:** the one-time `terraform_labels` migration of provider 5.0 on the web and worker instance templates, the monitoring instance and the buckets. These labels are already set in GCP: only the state changes;
 - **replaced:** the web and worker instance templates (rolling updates, the old instances keep serving), and the monitoring instance, its boot disk and data disks, the data disks created from the snapshots;
-- **created:** the DNS authorization and the certificate of the ALB;
+- **created:** the two `google_project_service` resources, and the DNS authorization and the certificate of the ALB;
 - **destroyed:** the Vault and EK resources that existed, and the Vault custom roles. GCP never deletes a KMS key ring: Terraform only removes the Vault auto-unseal key ring from the state.
 
-In the rehearsal (no EK, no Vault instance): 8 to add, 6 to change, 10 to destroy. Look closely at any other change, in particular to the Cloud SQL instance. Then:
+In the rehearsal (no EK, no Vault instance, the Network Security API not yet in the root module): 8 to add, 6 to change, 10 to destroy. With it: 9 to add. Look closely at any other change, in particular to the Cloud SQL instance. Then:
 
 ```bash
 terraform apply upgrade.tfplan
@@ -241,17 +249,9 @@ Option B, plus the ALB requiring a client certificate from Cloudflare. Behind th
 
 If the deployment uses `origin_pull_ca_pem` with nginx today, **remove it at the switch** (phase 4), and set it again in phase 5. That is the order we tested. Before phase 5, prepare:
 
-- the client certificate and its CA (a dedicated CA is best: the ALB trusts every certificate it issues);
-- the Network Security API, in its own resource, like the Certificate Manager API in phase 1:
+- the client certificate and its CA (a dedicated CA is best: the ALB trusts every certificate it issues).
 
-  ```hcl
-  resource "google_project_service" "network_security" {
-    service            = "networksecurity.googleapis.com"
-    disable_on_destroy = false
-  }
-  ```
-
-  and `roles/networksecurity.editor` for the account that applies the root module (`modules/project` v0.3.0 gives it to `terraform-infra`).
+The Network Security API is enabled in phase 1.
 
 Changing `set_real_ip_from` later only takes effect on new web instances: ztl_admin writes the nginx configuration at boot. The switch replaces the web instances, so set the option B and C ranges in the switch apply.
 
@@ -325,7 +325,12 @@ Web rolling updates behind the ALB lose no requests: v0.3.0 makes the instance g
 
 ## Phase 5 (option C): Authenticated Origin Pulls on the ALB
 
-1. Enable the Network Security API (phase 3), then apply.
+1. Check that the Network Security API is enabled (phase 1):
+
+   ```bash
+   gcloud services list --enabled --filter="name:networksecurity.googleapis.com"
+   ```
+
 2. Upload the client certificate and its key to Cloudflare (SSL/TLS → Origin Server → Authenticated Origin Pulls), per hostname for the FQDN or for the zone, and enable it.
 3. Set the CA in the `zentral` module:
 
@@ -357,4 +362,5 @@ To turn it off, remove `origin_pull_ca_pem` and apply: the HTTPS proxy drops the
 
 - Cloudflare's global shared AOP certificate behind the ALB (see option C).
 - Going back from the ALB to the NLB.
-- Enabling the Certificate Manager and Network Security APIs with `modules/project`. We enabled them in the root module, as in phases 1 and 3.
+- Enabling the Certificate Manager and Network Security APIs with `modules/project`. We enabled them in the root module, as in phase 1.
+- Enabling both APIs in the upgrade apply. In the rehearsal, the Certificate Manager API was in the upgrade apply, and the Network Security API was enabled later, in the same kind of separate resource.
