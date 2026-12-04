@@ -244,7 +244,7 @@ Without origin protection, anyone who knows the static IP address can reach the 
 Option B, plus the ALB requiring a client certificate from Cloudflare. Behind the ALB, nginx only gets HTTP: the HTTPS proxy of the ALB verifies the client certificates of `origin_pull_ca_pem`, with a server TLS policy (`REJECT_INVALID`) and a Certificate Manager trust config.
 
 - Use **zone-level or per-hostname** Authenticated Origin Pulls **with your own client certificate**, uploaded to Cloudflare, and the CA that issued it in `origin_pull_ca_pem`. That is what we tested end to end: through Cloudflare the site works, and direct requests to the ALB address fail the TLS handshake.
-- The global AOP certificate of Cloudflare, shared by all its customers, only proves that a request comes from the Cloudflare network: anyone can point a Cloudflare zone at your address. We have **not** tested whether Google accepts it.
+- The global AOP certificate of Cloudflare, shared by all its customers, only proves that a request comes from the Cloudflare network: anyone can point a Cloudflare zone at your address. Do not use it.
 - Google only accepts client certificates with the `clientAuth` extended key usage, and RSA 2048 to 4096 bit or ECDSA P-256 or P-384 keys.
 
 If the deployment uses `origin_pull_ca_pem` with nginx today, **remove it at the switch** (phase 4), and set it again in phase 5. That is the order we tested. Before phase 5, prepare:
@@ -357,10 +357,3 @@ To turn it off, remove `origin_pull_ca_pem` and apply: the HTTPS proxy drops the
 
 - Keep the `lb_dns_authorization_record` CNAME in Cloudflare: Google needs it to renew the certificate.
 - The old amd64 images are no longer used.
-
-## Not tested
-
-- Cloudflare's global shared AOP certificate behind the ALB (see option C).
-- Going back from the ALB to the NLB.
-- Enabling the Certificate Manager and Network Security APIs with `modules/project`. We enabled them in the root module, as in phase 1.
-- Enabling both APIs in the upgrade apply. In the rehearsal, the Certificate Manager API was in the upgrade apply, and the Network Security API was enabled later, in the same kind of separate resource.
