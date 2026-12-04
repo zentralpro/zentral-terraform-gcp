@@ -163,7 +163,7 @@ resource "google_storage_bucket_object" "parameters_json" {
     fqdn_mtls                      = var.fqdn_mtls
     distribute_tls_server_certs    = local.distribute_tls_server_certs
     nginx_http_realip              = jsondecode(local.nginx_http_realip)
-    origin_pull_ca_pem             = var.origin_pull_ca_pem
+    origin_pull_ca_pem             = local.nginx_origin_pull_ca_pem
     collect_nginx_access_log       = var.collect_nginx_access_log
     geolite2_account_id            = var.geolite2_account_id
     ek_instance_count              = 0

@@ -100,8 +100,9 @@ variable "real_ip_header" {
 }
 
 variable "origin_pull_ca_pem" {
-  description = "PEM CA file that can be used to authenticate origin for the non-mTLS server (like Cloudflare)"
+  description = "PEM CA file that can be used to authenticate origin for the non-mTLS server (like Cloudflare). Verified by nginx with the NLB, by the HTTPS proxy of the load balancer with the ALB."
   default     = "UNDEFINED"
+  nullable    = false
 }
 
 variable "collect_nginx_access_log" {
@@ -490,7 +491,8 @@ The load balancer of the web instances, like the AWS alb and nlb modules:
   of the mTLS FQDN;
 - "ALB": the regional external Application Load Balancer. It terminates TLS with a Certificate
   Manager certificate (lb_certificate), and connects to nginx with HTTP on port 80, like the AWS
-  ALB. No mTLS yet. It needs a proxy-only subnet (proxy_only_subnet_cidr).
+  ALB. It verifies the client certificates of the authenticated origin pulls (origin_pull_ca_pem).
+  No mTLS FQDN yet. It needs a proxy-only subnet (proxy_only_subnet_cidr).
 This module creates the firewall rules of the load balancer, and the proxy-only subnet of the ALB.
 Required: "ALB" with a namespace. To switch an existing deployment, see the CHANGELOG.
 EOT
@@ -513,12 +515,6 @@ EOT
   validation {
     condition     = var.lb_type == "NLB" || var.fqdn_mtls == "UNDEFINED"
     error_message = "No mTLS behind the Application Load Balancer yet: the mTLS FQDN needs nginx to verify the client certificates. Keep lb_type = \"NLB\", or remove fqdn_mtls."
-  }
-
-  # Authenticated origin pulls need nginx to terminate TLS.
-  validation {
-    condition     = var.lb_type == "NLB" || var.origin_pull_ca_pem == "UNDEFINED"
-    error_message = "No authenticated origin pulls (origin_pull_ca_pem) behind the Application Load Balancer: nginx does not terminate TLS any more."
   }
 
   # Behind the ALB, nginx only sees the connections of the proxies: it cannot tell whether a header

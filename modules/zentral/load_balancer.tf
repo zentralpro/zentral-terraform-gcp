@@ -11,9 +11,10 @@
 #   proxy_only_subnet_cidr). It terminates TLS with a Certificate Manager certificate, and connects to
 #   nginx with HTTP on port 80, like the AWS ALB: ztl_admin configures nginx like behind the AWS
 #   ALB when the configuration has lb_type = "ALB". Google encrypts the traffic between the proxies
-#   and the instance group backends at the network level. Port 80 redirects to HTTPS. No mTLS yet:
-#   it will need a Certificate Manager trust config and a server TLS policy on the HTTPS proxy, and
-#   a second host for the mTLS FQDN.
+#   and the instance group backends at the network level. Port 80 redirects to HTTPS. The HTTPS
+#   proxy verifies the client certificates of the authenticated origin pulls (origin_pull_ca_pem),
+#   instead of nginx. No mTLS FQDN yet: it will need its own trust config and server TLS policy,
+#   and a second host.
 #
 # Both use the same regional static IP address, google_compute_address.zentral, and the same
 # forwarding rule resource, google_compute_forwarding_rule.web: switching from one to the other
@@ -57,6 +58,11 @@ locals {
       real_ip_header   = var.real_ip_header == "UNDEFINED" ? null : var.real_ip_header
     })
   )
+
+  # authenticated origin pull CA for nginx: only behind the NLB. Behind the ALB, nginx gets HTTP and
+  # the HTTPS proxy verifies the client certificates (see below): ztl_admin gets "UNDEFINED", so
+  # that nginx never asks for a client certificate.
+  nginx_origin_pull_ca_pem = local.alb ? "UNDEFINED" : var.origin_pull_ca_pem
 }
 
 #
@@ -372,6 +378,70 @@ resource "google_compute_region_ssl_policy" "web" {
   min_tls_version = "TLS_1_2"
 }
 
+# Authenticated origin pulls (origin_pull_ca_pem), e.g. Cloudflare: behind the NLB, nginx verifies
+# the client certificate of the proxy in front of the load balancer. Behind the ALB, nginx only gets
+# HTTP: the HTTPS proxy verifies it, with a server TLS policy and the CA in a trust config. Without
+# a valid client certificate, the TLS handshake fails (REJECT_INVALID). Only the HTTPS proxy: the
+# port 80 redirect and the health checks are not affected. A new origin_pull_ca_pem updates the
+# trust config in place.
+# See https://cloud.google.com/load-balancing/docs/mtls
+locals {
+  alb_origin_pull = local.alb && var.origin_pull_ca_pem != "UNDEFINED"
+
+  # one trust anchor per certificate of the PEM bundle, like the nginx ssl_client_certificate file
+  alb_origin_pull_ca_pems = regexall(
+    "-----BEGIN CERTIFICATE-----[^-]+-----END CERTIFICATE-----",
+    var.origin_pull_ca_pem,
+  )
+}
+
+resource "google_certificate_manager_trust_config" "origin_pull" {
+  count = local.alb_origin_pull ? 1 : 0
+
+  name        = "${local.prefix}-web-alb-origin-pull"
+  description = "CA of the client certificates of the authenticated origin pulls"
+  location    = data.google_client_config.current.region
+  labels      = local.namespace_only_labels
+
+  lifecycle {
+    precondition {
+      condition     = length(local.alb_origin_pull_ca_pems) > 0
+      error_message = "Behind the Application Load Balancer, origin_pull_ca_pem must have at least one PEM certificate."
+    }
+  }
+
+  trust_stores {
+    dynamic "trust_anchors" {
+      for_each = local.alb_origin_pull_ca_pems
+      content {
+        pem_certificate = "${trust_anchors.value}\n"
+      }
+    }
+  }
+}
+
+resource "google_network_security_server_tls_policy" "origin_pull" {
+  count = local.alb_origin_pull ? 1 : 0
+
+  name        = "${local.prefix}-web-alb-origin-pull"
+  description = "Authenticated origin pulls: reject the connections without a valid client certificate"
+  location    = data.google_client_config.current.region
+  labels      = local.namespace_only_labels
+
+  # When origin_pull_ca_pem is removed, the HTTPS proxy must drop the policy before it is deleted,
+  # with its trust config: otherwise Terraform deletes them first, and the API refuses
+  # (resourceInUseByAnotherResource). Their names are fixed: they are only replaced with the whole
+  # deployment (namespace, region).
+  lifecycle {
+    create_before_destroy = true
+  }
+
+  mtls_policy {
+    client_validation_mode         = "REJECT_INVALID"
+    client_validation_trust_config = google_certificate_manager_trust_config.origin_pull[0].id
+  }
+}
+
 resource "google_compute_region_target_https_proxy" "web" {
   count = local.alb ? 1 : 0
 
@@ -380,6 +450,7 @@ resource "google_compute_region_target_https_proxy" "web" {
   url_map                          = google_compute_region_url_map.web[0].id
   certificate_manager_certificates = [local.lb_certificate_id]
   ssl_policy                       = google_compute_region_ssl_policy.web[0].id
+  server_tls_policy                = local.alb_origin_pull ? google_network_security_server_tls_policy.origin_pull[0].id : null
 }
 
 # HTTP → HTTPS redirect, like the HTTP listener of the AWS ALB

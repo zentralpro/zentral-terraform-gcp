@@ -124,7 +124,7 @@ resource "google_compute_project_metadata_item" "origin_pull_ca_pem" {
   count = local.project_metadata_count
 
   key   = "${local.metadata_key_prefix}origin_pull_ca_pem"
-  value = var.origin_pull_ca_pem
+  value = local.nginx_origin_pull_ca_pem
 }
 
 resource "google_compute_project_metadata_item" "collect_nginx_access_log" {
