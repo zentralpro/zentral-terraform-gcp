@@ -401,9 +401,11 @@ gcloud secrets versions list ztl-tls-privkey
 gcloud secrets versions disable VERSION --secret ztl-tls-privkey
 ```
 
-### 4. Replace the web and worker instances
+### 4. Optional: replace the web and worker instances
 
-ztl_admin writes the Zentral configuration at boot:
+ztl_admin writes the Zentral TLS settings only at boot, and its periodic TLS refresh skips an `UNDEFINED` key, leaving the files alone. So the running instances keep signing the Santa profiles with the last certificate until they are replaced, and with an expired certificate once it expires. The next rolling update, for example an image update, removes it. Behind the ALB, nginx does not use it. The new instances need ztl_admin `0.1.223` or later on the web images, which v0.3.0 already requires: older releases wait forever for the certificate.
+
+To remove it now:
 
 ```bash
 gcloud compute instance-groups managed rolling-action replace ztl-web-mig --region REGION
@@ -415,11 +417,12 @@ The web rolling update loses no requests behind the ALB: in the rehearsal, all 2
 ### 5. Check
 
 - The site works, with the Google-managed certificate.
-- The setup log of the new web instances says "No TLS private key found, skip TLS configuration", and finishes without errors.
+- `terraform plan` shows no changes.
+- After step 4, the setup log of the new web instances says "No TLS private key found, skip TLS configuration", and finishes without errors.
 - `/home/zentral/conf/base.json` on a new instance has no `tls_fullchain` or `tls_privkey`.
-- A Santa configuration profile downloads, unsigned. Zentral logs "Could not sign payload: missing tls privkey".
+- From a new instance, a Santa configuration profile downloads, unsigned. Zentral logs "Could not sign payload: missing tls privkey".
 - Revoke the Cloudflare API token in Cloudflare, if nothing else uses it.
-- Optionally, delete the `gcf-sources-PROJECT_NUMBER-REGION` bucket, which holds the source of the certbot function.
+- Optionally, delete the `gcf-sources-PROJECT_NUMBER-REGION` bucket, which holds the source of the certbot function. The App Engine application and its empty `*.appspot.com` buckets stay.
 
 ## Phase 7: cleanup
 
