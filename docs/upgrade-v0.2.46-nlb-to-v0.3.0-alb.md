@@ -33,7 +33,8 @@ ztl_admin `0.1.224` matters for this upgrade:
 | 4 | Switch to the ALB, in a maintenance window | **outage of about 3m45s** |
 | 5 | Optional: Authenticated Origin Pulls on the ALB | about 40s of rejected requests, once |
 | 6 | Remove the certbot cloud function | none (no failed request during the web rolling update) |
-| 7 | Cleanup | none |
+| 7 | Move the configuration to a config bucket | web: none (no failed request during the rolling updates); monitoring: down about 1.5 minutes |
+| 8 | Cleanup | none |
 
 ## Before you start
 
@@ -423,7 +424,64 @@ The web rolling update loses no requests behind the ALB: in the rehearsal, all 2
 - Revoke the Cloudflare API token in Cloudflare, if nothing else uses it.
 - Optionally, delete the `gcf-sources-PROJECT_NUMBER-REGION` bucket, which holds the source of the certbot function. The App Engine application and its empty `*.appspot.com` buckets stay.
 
-## Phase 7: cleanup
+## Phase 7: move the configuration to a config bucket
+
+Without the certbot cloud function, the configuration can move from the project metadata to a GCS bucket, like the S3 config bucket on AWS. Every VM of the project can read the project metadata through the metadata server, without any IAM check. Only the service accounts of the deployment can read the bucket, besides the project owners, editors and viewers, through the default legacy bucket roles. The images must run ztl_admin `0.1.223` or later (phase 0).
+
+### 1. Edit the root module
+
+In the `zentral` module:
+
+```hcl
+config_bucket_enabled = true
+```
+
+Behind the ALB, `tls_cert` and `tls_chain` stay `"UNDEFINED"` (phase 6): the module then writes no certificate objects in the bucket.
+
+### 2. Plan and apply
+
+```bash
+terraform plan -out config-bucket.tfplan
+```
+
+Without a ClickHouse instance, it plans 13 to add, 4 to change and 33 to destroy:
+
+- it destroys the `zentral_*` project metadata items (31 in the rehearsal);
+- it creates the `ztl-config-PROJECT` bucket, its IAM members, the `parameters.json` and `base.json` objects, and the `ztlWorkerGuestAttributes` role for the monitoring service account;
+- it replaces the web and worker instance templates (a new startup script, with `--set-sd-config-bucket`), and updates their managed instance groups;
+- it reduces the `ztlServiceDiscovery` role to `compute.instances.list`, for the monitoring service account only.
+
+Nothing else changes. Then:
+
+```bash
+terraform apply config-bucket.tfplan
+```
+
+It took 7m28s in the rehearsal: GCP deletes the metadata items one at a time, about 11s each. The web and worker rolling updates start at the end of the apply, and lose no requests behind the ALB: all 464 probe requests answered, during the apply, the rolling updates and step 3.
+
+### 3. Replace the monitoring instance
+
+Right after the apply, replace the monitoring instance (and the ClickHouse instance, if there is one). It ignores the changes of its startup script, and can no longer read its configuration from the project metadata. Its data disks are kept:
+
+```bash
+terraform apply -replace='module.zentral.google_compute_instance.monitoring[0]'
+```
+
+The monitoring instance is down for about 1.5 minutes: Prometheus misses one scrape.
+
+### 4. Check
+
+- `terraform plan` shows no changes.
+- The project metadata only has what is not Zentral's (e.g. `VmDnsSetting`, `enable-oslogin`):
+
+  ```bash
+  gcloud compute project-info describe --format='value(commonInstanceMetadata.items[].key)'
+  ```
+
+- The setup of the new instances finishes without errors ("Finished running startup scripts" in the serial console), and their startup script runs `ztl_admin … --set-sd-config-bucket …`.
+- Prometheus scrapes the web and worker instances, and Grafana works.
+
+## Phase 8: cleanup
 
 - Remove the two `monitoring_*_data_disk_snapshot` variables (the plan shows no changes), then delete the snapshots:
 
