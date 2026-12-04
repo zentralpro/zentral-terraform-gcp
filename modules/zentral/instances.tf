@@ -69,11 +69,16 @@ EOT
 }
 
 # autohealing health check for the web instances
+# It fails until ztl_admin has set up the instance. During a rolling update, the managed instance
+# group deletes an old instance as soon as this check passes on a new one, without looking at the
+# load balancer. 3 successes 10s apart take at least 20s: longer than the load balancer health checks
+# take to see the new instance as healthy (2 successes 5s apart: the ALB check, and the defaults of
+# the legacy check of the network load balancer target pool).
 resource "google_compute_health_check" "web_mig" {
   name                = "${local.prefix}-web-mig-autohealing-health-check"
   check_interval_sec  = 10
   timeout_sec         = 5
-  healthy_threshold   = 1
+  healthy_threshold   = 3
   unhealthy_threshold = 3
 
   http_health_check {

@@ -223,14 +223,17 @@ resource "google_compute_firewall" "allow-alb-health-checks" {
   target_tags = ["web"]
 }
 
-# like the target group health checks of the AWS ALB
+# Unlike the AWS target groups (every 35s), the ALB must see a new web instance as healthy quickly:
+# the managed instance group deletes the old instances when its own autohealing health check
+# passes, and never looks at the ALB. Healthy at most 10s after the app is ready, before the
+# autohealing health check (see google_compute_health_check.web_mig).
 resource "google_compute_region_health_check" "web_alb" {
   count = local.alb ? 1 : 0
 
   name                = "${local.prefix}-web-alb-health-check"
   region              = data.google_client_config.current.region
-  check_interval_sec  = 35 # greater than timeout
-  timeout_sec         = 30 # react a bit faster than the 65s gunicorn keepalive
+  check_interval_sec  = 5
+  timeout_sec         = 5
   healthy_threshold   = 2
   unhealthy_threshold = 5
 
