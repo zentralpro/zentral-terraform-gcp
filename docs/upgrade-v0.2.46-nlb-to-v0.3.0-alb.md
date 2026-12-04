@@ -358,7 +358,6 @@ If the MDM app is configured, set `distribute_tls_chain = false` in its `base.js
 
 - In the `zentral` module, remove `certbot_cloud_function = true` and `cloudflare_api_token`, and remove the `cloudflare_api_token` variable of the root module.
 - Set `tls_cert`, `tls_chain` and `tls_privkey` to `"UNDEFINED"`, or delete the certificate files they read (`cfg/cert.pem`, `cfg/chain.pem` and `cfg/privkey.pem` in the example, which falls back to `"UNDEFINED"` without them). Otherwise step 3 writes the old private key back.
-- Remove any `import` block of `module.zentral.google_app_engine_application.certbot[0]`: the plan fails on an import target that no longer exists.
 
 ### 2. Plan and apply
 
