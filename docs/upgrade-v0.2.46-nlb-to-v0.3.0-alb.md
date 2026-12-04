@@ -2,7 +2,7 @@
 
 2026-12-04
 
-This playbook takes a deployment of these modules at `v0.2.46`, on amd64 instances behind the network load balancer (NLB), to `v0.3.0`, on Google Axion arm64 (N4A) instances behind the regional external Application Load Balancer (ALB). It was rehearsed end to end on a test project: a `v0.2.46` deployment with the certbot cloud function, upgraded with the steps below. It covers the three ways to run behind Cloudflare: not proxied, proxied, and proxied with Authenticated Origin Pulls.
+This playbook takes a deployment of these modules at `v0.2.46`, on amd64 instances behind the network load balancer (NLB), to `v0.3.0`, on Google Axion arm64 (N4A) instances behind the regional external Application Load Balancer (ALB). It was rehearsed on a test project: a `v0.2.46` deployment with the certbot cloud function, upgraded with the steps below. It covers the three ways to run behind Cloudflare: not proxied, proxied, and proxied with Authenticated Origin Pulls.
 
 The [CHANGELOG](../CHANGELOG.md) is the reference for each change. This playbook puts them in order, with what we measured.
 
@@ -32,7 +32,8 @@ ztl_admin `0.1.224` matters for this upgrade:
 | 3 | Choose the Cloudflare option | none |
 | 4 | Switch to the ALB, in a maintenance window | **outage of about 3m45s** |
 | 5 | Optional: Authenticated Origin Pulls on the ALB | about 40s of rejected requests, once |
-| 6 | Cleanup | none |
+| 6 | Remove the certbot cloud function | none |
+| 7 | Cleanup | none |
 
 ## Before you start
 
@@ -43,7 +44,7 @@ Check the root module for these, because v0.3.0 removes or refuses them:
 - **`fqdn_mtls`.** There is no mTLS FQDN behind the ALB yet. A deployment that uses it stays on the NLB: do phases 0, 1 and 6 only.
 - **`distribute_tls_server_certs`.** It is refused with the Google-managed certificate of the ALB. Remove it at the switch.
 - **`real_ip_header`** (e.g. `CF-Connecting-IP`). It is refused with the ALB. See phase 3.
-- **The certbot cloud function** (`certbot_cloud_function = true`). Keep it: behind the ALB, clients get the Google-managed certificate, but Zentral still uses the certbot certificate to sign the configuration profiles and for the root CA payload of the MDM enrollment profiles. It is a first generation Cloud Function on `python310`, which GCP removes on 2027-04-04. Replacing it is a separate change.
+- **The certbot cloud function** (`certbot_cloud_function = true`). Keep it until the switch: nginx terminates TLS with its certificate behind the NLB. Behind the ALB, clients get the Google-managed certificate, and phase 6 removes the function. It is a first generation Cloud Function on `python310`, which GCP removes on 2027-04-04.
 - **Database connections.** Each web instance runs gunicorn workers that hold database connections, and a rolling update runs the old and new web instances side by side. With the default `db-custom-1-3840` tier (100 connections), use `n4a-highcpu-1` web instances (1 vCPU, 2 GB), as in the rehearsal. Bigger web instances need more connections: raise the tier or `db_max_connections` first.
 - **N4A in your region.** Check that the N4A machine types exist in the zones of the deployment (and in `web_mig_distribution_policy_zones` / `worker_mig_distribution_policy_zones`, if you set them):
 
@@ -347,7 +348,62 @@ Web rolling updates behind the ALB lose no requests: v0.3.0 makes the instance g
 
 To turn it off, remove `origin_pull_ca_pem` and apply: the HTTPS proxy drops the policy before it is deleted.
 
-## Phase 6: cleanup
+## Phase 6: remove the certbot cloud function
+
+Behind the ALB, nginx does not use the certbot certificate any more. Without the MDM app, Zentral only uses it to sign the Santa configuration profiles. Without a certificate, Zentral serves them unsigned.
+
+If the MDM app is configured, set `distribute_tls_chain = false` in its `base.json` section first, and turn off the TLS certificates of the DEP enrollments: both read the certificate chain.
+
+### 1. Edit the root module
+
+In the `zentral` module, remove `certbot_cloud_function = true` and `cloudflare_api_token`, and the `cloudflare_api_token` variable of the root module.
+
+### 2. Plan and apply
+
+```bash
+terraform plan -out certbot.tfplan
+```
+
+It destroys the certbot Cloud Function, its Cloud Scheduler job, Pub/Sub topic, service account, custom role and IAM bindings, and the Cloudflare API token secret. It also destroys `google_app_engine_application.certbot`: GCP cannot delete an App Engine application, so Terraform only removes it from the state. Nothing else changes. Then:
+
+```bash
+terraform apply certbot.tfplan
+```
+
+### 3. Clear the last certificate
+
+Terraform does not manage the values certbot wrote: the certificate, its chain and its private key stay in the project metadata and in Secret Manager. Replace them with `UNDEFINED`, which ztl_admin treats as no value:
+
+```bash
+gcloud compute project-info add-metadata --metadata zentral_tls_cert=UNDEFINED,zentral_tls_chain=UNDEFINED
+printf UNDEFINED | gcloud secrets versions add ztl-tls-privkey --data-file=-
+```
+
+Then disable the older versions of `ztl-tls-privkey`, which hold the private keys:
+
+```bash
+gcloud secrets versions list ztl-tls-privkey
+gcloud secrets versions disable VERSION --secret ztl-tls-privkey
+```
+
+### 4. Replace the web and worker instances
+
+ztl_admin writes the Zentral configuration at boot:
+
+```bash
+gcloud compute instance-groups managed rolling-action replace ztl-web-mig --region REGION
+gcloud compute instance-groups managed rolling-action replace ztl-worker-mig --region REGION
+```
+
+The web rolling update loses no requests behind the ALB.
+
+### 5. Check
+
+- The site works, with the Google-managed certificate.
+- A Santa configuration profile downloads, unsigned.
+- Revoke the Cloudflare API token in Cloudflare.
+
+## Phase 7: cleanup
 
 - Remove the two `monitoring_*_data_disk_snapshot` variables (the plan shows no changes), then delete the snapshots:
 
