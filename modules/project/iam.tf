@@ -29,6 +29,8 @@ resource "google_project_iam_member" "terraform_infra" {
     "roles/cloudkms.admin",
     # certificate of the Application Load Balancer: create, use and delete
     "roles/certificatemanager.owner",
+    # server TLS policy of the Application Load Balancer, for the authenticated origin pulls
+    "roles/networksecurity.editor",
     # cloud function
     "roles/appengine.appAdmin",
     "roles/appengine.appCreator",

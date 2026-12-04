@@ -37,3 +37,12 @@ resource "google_project_service" "certificate_manager" {
   service            = "certificatemanager.googleapis.com"
   disable_on_destroy = false
 }
+
+# server TLS policy of the Application Load Balancer, for the authenticated origin pulls
+# (origin_pull_ca_pem in the zentral module), with the roles/networksecurity.editor role of the
+# terraform-infra service account. Same reason as above.
+resource "google_project_service" "network_security" {
+  project            = google_project.this.project_id
+  service            = "networksecurity.googleapis.com"
+  disable_on_destroy = false
+}
