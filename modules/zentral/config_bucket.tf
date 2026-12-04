@@ -21,7 +21,10 @@
 # - igw_ra_cert                Terraform, with the IDent Gateway
 # - auto_cachain               not written here, by the CA when there is one
 # - locks/                     write-once lock objects (ifGenerationMatch=0), created by the
-#                              instances, for the secrets ztl_admin writes
+#                              instances, for the secrets ztl_admin writes:
+#                              locks/<secret id>/<n>.lock. Nobody can delete them but the owners:
+#                              a lifecycle rule deletes the *.lock objects after a day. A bucket
+#                              given with config_bucket_name needs the same rule.
 #
 # One object per value that can be large, rather than one JSON document, like on AWS. ztl_admin
 # reads parameters.json as one consistent snapshot.
@@ -86,6 +89,19 @@ resource "google_storage_bucket" "config" {
 
   versioning {
     enabled = true
+  }
+
+  # the lock objects, only needed for the few seconds of the first write of a secret. Deleted, then
+  # the deleted version, a day later, since the bucket is versioned.
+  lifecycle_rule {
+    condition {
+      age            = 1
+      matches_suffix = [".lock"]
+      with_state     = "ANY"
+    }
+    action {
+      type = "Delete"
+    }
   }
 
   # keep the last 10 versions of each object
@@ -176,7 +192,6 @@ resource "google_storage_bucket_object" "parameters_json" {
     xagt_config                    = length(google_storage_bucket_object.xagt_config) > 0 ? google_storage_bucket_object.xagt_config[0].name : null
     nessus_deb                     = length(google_storage_bucket_object.nessus_deb) > 0 ? google_storage_bucket_object.nessus_deb[0].name : null
     nessus_groups                  = var.nessus_groups
-    ident_gateway_challenge_hashed = length(random_password.ident_gateway_challenge) > 0 ? random_password.ident_gateway_challenge[0].bcrypt_hash : null
     secret_engine_kms_key_ring     = google_kms_key_ring.secret_engine.name
     secret_engine_kms_crypto_key   = google_kms_crypto_key.secret_engine.name
 

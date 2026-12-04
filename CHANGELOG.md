@@ -11,6 +11,15 @@ Versions follow the git tags (`vX.Y.Z`). Changes before `v0.2.46` are only recor
 
 - `docs/upgrade-v0.2.46-nlb-to-v0.3.0-alb.md`: a playbook to upgrade a `v0.2.46` deployment on amd64 behind the network load balancer to `v0.3.0` on arm64 behind the Application Load Balancer, with the Cloudflare options, the removal of the certbot cloud function and the move to a config bucket, as rehearsed on a test project.
 
+### Changed
+
+- **Breaking**, `modules/zentral`: ztl_admin writes the values Zentral generates for itself, `django_secret_key`, `metrics_bearer_token`, the ClickHouse passwords and, with the ident gateway, the ident gateway challenge. Terraform creates their secrets with no version, and the values are not in the Terraform state anymore, like on AWS. Each instance service account can add a version to the generated secrets it reads, and only to those (`roles/secretmanager.secretVersionAdder` on each secret). It needs:
+  - images with a ztl_admin newer than `0.1.224` (`com.zentral.manifest.json`);
+  - the config bucket, now required without a namespace too (`config_bucket_enabled = true`): ztl_admin writes the first version of a secret under a lock, `<prefix>locks/<secret id>/<n>.lock`, created with `ifGenerationMatch=0`. A deployment on the project metadata, and so with the certbot cloud function, must move to the config bucket first: see `config_bucket_enabled` in `0.3.0`, and the upgrade playbook. The bucket the module creates gets a lifecycle rule that deletes the `*.lock` objects after a day. A bucket given with `config_bucket_name` needs the same rule: `age = 1`, `matches_suffix = [".lock"]`, `with_state = "ANY"`, action `Delete`;
+  - with the ident gateway, an ident gateway that accepts the challenge itself: there is no `ident_gateway_challenge_hashed` parameter anymore.
+
+  On an existing deployment, the `random_password` resources of these values and their secret versions are forgotten, not destroyed (`removed` blocks): the values stay where they are, ztl_admin reads them, and nothing is rotated. A single apply. `api_secret` is not one of them: Zentral has not used it since v2025.10, and ztl_admin newer than `0.1.224` no longer reads it. Terraform keeps writing it, for the images with an older ztl_admin.
+
 ### Fixed
 
 - The `0.3.0` procedure to move an existing deployment to a config bucket: it needs ztl_admin `0.1.223` or later, and `tls_cert` and `tls_chain` only with the network load balancer. Behind the Application Load Balancer, they can stay `UNDEFINED`. It also gives the monitoring downtime, and says that the project owners, editors and viewers can read the config bucket too.

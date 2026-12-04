@@ -425,13 +425,18 @@ EOT
 variable "config_bucket_enabled" {
   description = <<EOT
 Write the configuration in a GCS config bucket instead of the project metadata. Always enabled with
-a namespace. Without a namespace, the images must have a ztl_admin that reads the config bucket
-before it is enabled. Not with the certbot cloud function, which only knows the project metadata:
-see the CHANGELOG for the migration.
+a namespace. Required without a namespace too: ztl_admin writes the first version of the generated
+secrets under a lock in the config bucket. Not with the certbot cloud function, which only knows the
+project metadata: see the CHANGELOG for the migration.
 EOT
   type        = bool
   default     = false
   nullable    = false
+
+  validation {
+    condition     = var.config_bucket_enabled || var.namespace != "ztl"
+    error_message = "ztl_admin writes the first version of the generated secrets under a lock in the config bucket: set config_bucket_enabled = true. To move an existing deployment from the project metadata, see the CHANGELOG."
+  }
 
   validation {
     condition     = !var.config_bucket_enabled || !var.certbot_cloud_function

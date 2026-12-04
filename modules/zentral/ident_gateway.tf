@@ -17,9 +17,13 @@ resource "google_compute_project_metadata_item" "ident_gateway_config_json" {
 # IDent Gateway challenge
 #
 
-resource "random_password" "ident_gateway_challenge" {
-  count  = local.configure_igw ? 1 : 0
-  length = 17
+# written by ztl_admin, see secrets.tf
+removed {
+  from = random_password.ident_gateway_challenge
+
+  lifecycle {
+    destroy = false
+  }
 }
 
 resource "google_secret_manager_secret" "ident_gateway_challenge" {
@@ -46,12 +50,12 @@ resource "google_secret_manager_secret_iam_member" "ident_gateway_challenge_web"
   member    = "serviceAccount:${google_service_account.web.email}"
 }
 
-# IDent Gateway challenge value
-resource "google_secret_manager_secret_version" "ident_gateway_challenge" {
-  count = local.configure_igw ? 1 : 0
+removed {
+  from = google_secret_manager_secret_version.ident_gateway_challenge
 
-  secret      = google_secret_manager_secret.ident_gateway_challenge[0].id
-  secret_data = random_password.ident_gateway_challenge[0].result
+  lifecycle {
+    destroy = false
+  }
 }
 
 

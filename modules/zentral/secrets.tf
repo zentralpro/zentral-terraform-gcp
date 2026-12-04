@@ -75,7 +75,60 @@ resource "google_secret_manager_secret_version" "db_password" {
 }
 
 #
+# The values Zentral generates for itself: django_secret_key, metrics_bearer_token, the
+# ClickHouse passwords (clickhouse.tf), and the ident gateway challenge (ident_gateway.tf).
+#
+# Terraform creates their secrets with no version, and ztl_admin writes the first one, under a
+# lock in the config bucket: the values are not in the state. Each service account can add a
+# version to the secrets it reads, and only to those.
+#
+# Before, Terraform generated the values and wrote them. On a deployment made before, the
+# random_password resources and the versions are forgotten, not destroyed (removed blocks): the
+# values stay, ztl_admin reads them, and nothing is rotated.
+#
+
+locals {
+  generated_secret_version_adders = merge(
+    {
+      for pair in setproduct(["django_secret_key"], ["web", "worker"]) :
+      "${pair[0]}-${pair[1]}" => { secret = pair[0], role = pair[1] }
+    },
+    {
+      "metrics_bearer_token-web"        = { secret = "metrics_bearer_token", role = "web" }
+      "metrics_bearer_token-monitoring" = { secret = "metrics_bearer_token", role = "monitoring" }
+    },
+    {
+      for key, access in local.clickhouse_password_accesses :
+      "clickhouse_${access.user}_password-${access.role}" => { secret = "clickhouse_${access.user}_password", role = access.role }
+    },
+    local.configure_igw ? { "ident_gateway_challenge-web" = { secret = "ident_gateway_challenge", role = "web" } } : {},
+  )
+
+  generated_secret_ids = merge(
+    {
+      django_secret_key    = google_secret_manager_secret.django_secret_key.secret_id
+      metrics_bearer_token = google_secret_manager_secret.metrics_bearer_token.secret_id
+    },
+    { for user, secret in google_secret_manager_secret.clickhouse_password : "clickhouse_${user}_password" => secret.secret_id },
+    { for secret in google_secret_manager_secret.ident_gateway_challenge : "ident_gateway_challenge" => secret.secret_id },
+  )
+}
+
+# the email of each role: see clickhouse.tf
+resource "google_secret_manager_secret_iam_member" "generated_secret_version_adder" {
+  for_each  = local.generated_secret_version_adders
+  secret_id = local.generated_secret_ids[each.value.secret]
+  role      = "roles/secretmanager.secretVersionAdder"
+  member    = "serviceAccount:${local.clickhouse_service_account_emails[each.value.role]}"
+}
+
+#
 # api_secret: zentral API secret for base.json
+#
+# Zentral has not used it since v2025.10, and ztl_admin newer than 0.1.224 no longer reads it. It
+# stays, written by Terraform, for the images with an older ztl_admin, whose configuration still
+# has a reference to it.
+# TODO: remove in a later release.
 #
 
 # generate
@@ -121,11 +174,6 @@ resource "google_secret_manager_secret_version" "api_secret" {
 # django_secret_key: zentral django app secret key
 #
 
-# generate
-resource "random_password" "django_secret_key" {
-  length = 71
-}
-
 # django_secret_key secret
 resource "google_secret_manager_secret" "django_secret_key" {
   secret_id = "${local.prefix}-django-secret-key"
@@ -154,20 +202,26 @@ resource "google_secret_manager_secret_iam_member" "django_secret_key_worker" {
   member    = "serviceAccount:${google_service_account.worker.email}"
 }
 
-# django_secret_key value
-resource "google_secret_manager_secret_version" "django_secret_key" {
-  secret      = google_secret_manager_secret.django_secret_key.id
-  secret_data = random_password.django_secret_key.result
+# written by ztl_admin, see above
+removed {
+  from = random_password.django_secret_key
+
+  lifecycle {
+    destroy = false
+  }
+}
+
+removed {
+  from = google_secret_manager_secret_version.django_secret_key
+
+  lifecycle {
+    destroy = false
+  }
 }
 
 #
 # metrics_bearer_token: bearer token used to authenticate the prometheus requests
 #
-
-# generate
-resource "random_password" "metrics_bearer_token" {
-  length = 37
-}
 
 # metrics_bearer_token secret
 resource "google_secret_manager_secret" "metrics_bearer_token" {
@@ -197,10 +251,21 @@ resource "google_secret_manager_secret_iam_member" "metrics_bearer_token_monitor
   member    = "serviceAccount:${google_service_account.monitoring.email}"
 }
 
-# metrics_bearer_token value
-resource "google_secret_manager_secret_version" "metrics_bearer_token" {
-  secret      = google_secret_manager_secret.metrics_bearer_token.id
-  secret_data = random_password.metrics_bearer_token.result
+# written by ztl_admin, see above
+removed {
+  from = random_password.metrics_bearer_token
+
+  lifecycle {
+    destroy = false
+  }
+}
+
+removed {
+  from = google_secret_manager_secret_version.metrics_bearer_token
+
+  lifecycle {
+    destroy = false
+  }
 }
 
 #

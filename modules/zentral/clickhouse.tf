@@ -50,9 +50,13 @@ resource "google_service_account" "clickhouse" {
 # Passwords
 #
 
-resource "random_password" "clickhouse" {
-  for_each = local.clickhouse_password_users
-  length   = 16
+# written by ztl_admin, see secrets.tf
+removed {
+  from = random_password.clickhouse
+
+  lifecycle {
+    destroy = false
+  }
 }
 
 resource "google_secret_manager_secret" "clickhouse_password" {
@@ -69,11 +73,12 @@ resource "google_secret_manager_secret" "clickhouse_password" {
   }
 }
 
-# Terraform writes the first version, until ztl_admin can write it on GCP
-resource "google_secret_manager_secret_version" "clickhouse_password" {
-  for_each    = local.clickhouse_password_users
-  secret      = google_secret_manager_secret.clickhouse_password[each.key].id
-  secret_data = random_password.clickhouse[each.key].result
+removed {
+  from = google_secret_manager_secret_version.clickhouse_password
+
+  lifecycle {
+    destroy = false
+  }
 }
 
 resource "google_secret_manager_secret_iam_member" "clickhouse_password" {
@@ -179,8 +184,8 @@ EOT
 
   # the passwords must be readable when ztl_admin runs at boot
   depends_on = [
-    google_secret_manager_secret_version.clickhouse_password,
     google_secret_manager_secret_iam_member.clickhouse_password,
+    google_secret_manager_secret_iam_member.generated_secret_version_adder,
     google_secret_manager_secret_iam_member.crowdstrike_cid_clickhouse,
     google_secret_manager_secret_iam_member.nessus_key_clickhouse,
     google_secret_manager_secret_iam_member.smtp_relay_password_clickhouse,
