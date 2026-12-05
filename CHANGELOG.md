@@ -7,7 +7,7 @@ Versions follow the git tags (`vX.Y.Z`). Changes before `v0.2.46` are only recor
 
 ## [Unreleased]
 
-To be released as `0.5.0`.
+## [0.5.0] - 2026-12-05
 
 ### Added
 
