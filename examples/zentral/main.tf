@@ -313,6 +313,14 @@ module "zentral" {
   # nessus_groups = "UNDEFINED"
 
 
+  #################
+  # Config bucket #
+  #################
+
+  # Required: ztl_admin writes the first version of the generated secrets
+  # under a lock in the config bucket.
+  config_bucket_enabled = true
+
   ##########################
   # Certbot cloud function #
   ##########################

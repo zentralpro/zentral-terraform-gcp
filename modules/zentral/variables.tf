@@ -369,8 +369,15 @@ variable "cloudflare_api_token" {
 }
 
 variable "certbot_cloud_function" {
-  description = "Enable certbot cloud function"
+  description = "Removed: the certbot cloud function only reads and writes the project metadata, and the config bucket is now required. Must be false."
+  type        = bool
   default     = false
+  nullable    = false
+
+  validation {
+    condition     = !var.certbot_cloud_function
+    error_message = "The certbot cloud function only reads and writes the project metadata, and the config bucket is now required: set certbot_cloud_function = false, and the certificate in tls_cert and tls_chain, or use the Application Load Balancer. See the CHANGELOG."
+  }
 }
 
 variable "certbot_source_archive_bucket" {
@@ -412,22 +419,17 @@ EOT
     )
     error_message = "The namespace must be 3 to 11 lowercase letters, digits or dashes, starting with a letter and not ending with a dash, and must not start with \"goog\" or contain \"google\" (bucket names)."
   }
-
-  # The certbot cloud function needs the App Engine application of the project, a project singleton
-  validation {
-    condition     = var.namespace == "ztl" || !var.certbot_cloud_function
-    error_message = "A namespaced deployment cannot have the certbot cloud function: set certbot_cloud_function = false, or keep the default namespace."
-  }
 }
 
 # Config bucket, see config_bucket.tf
 
 variable "config_bucket_enabled" {
   description = <<EOT
-Write the configuration in a GCS config bucket instead of the project metadata. Always enabled with
-a namespace. Required without a namespace too: ztl_admin writes the first version of the generated
-secrets under a lock in the config bucket. Not with the certbot cloud function, which only knows the
-project metadata: see the CHANGELOG for the migration.
+Write the configuration in a GCS config bucket instead of the project metadata. Required: ztl_admin
+writes the first version of the generated secrets under a lock in the config bucket. Always enabled
+with a namespace. Without one, it must be set to true. The default, false, is only kept so that a
+deployment still on the project metadata gets an error that points to the migration in the
+CHANGELOG, instead of moving to the config bucket without it.
 EOT
   type        = bool
   default     = false
@@ -436,11 +438,6 @@ EOT
   validation {
     condition     = var.config_bucket_enabled || var.namespace != "ztl"
     error_message = "ztl_admin writes the first version of the generated secrets under a lock in the config bucket: set config_bucket_enabled = true. To move an existing deployment from the project metadata, see the CHANGELOG."
-  }
-
-  validation {
-    condition     = !var.config_bucket_enabled || !var.certbot_cloud_function
-    error_message = "The certbot cloud function only reads and writes the project metadata: set config_bucket_enabled = false, or certbot_cloud_function = false and the certificate in tls_cert and tls_chain."
   }
 }
 
