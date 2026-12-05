@@ -7,6 +7,8 @@ Versions follow the git tags (`vX.Y.Z`). Changes before `v0.2.46` are only recor
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-05
+
 ### Fixed
 
 - `modules/zentral`: a namespaced worker gets `roles/resourcemanager.tagUser` on the tag value of its deployment. Zentral creates the subscriptions of its event stores tagged with that value, and creating a tagged resource needs `resourcemanager.tagValueBindings.create` on the tag value, on top of `pubsub.subscriptions.createTagBinding`: without it, the ClickHouse store subscription was refused with a 403, no events were stored, and the ClickHouse tables were never created, so the app charts of the admin console failed with errors. A deployment where it was granted by hand plans the same binding, which is not a conflict.
