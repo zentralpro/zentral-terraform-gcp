@@ -120,6 +120,15 @@ resource "google_compute_project_metadata_item" "lb_type" {
   value = var.lb_type
 }
 
+# The password reset topic, like the password_reset_sqs_queue_arn parameter on AWS. Only when set:
+# the other deployments plan no changes.
+resource "google_compute_project_metadata_item" "password_reset_pubsub_topic" {
+  count = var.password_reset_pubsub_topic == null ? 0 : local.project_metadata_count
+
+  key   = "${local.metadata_key_prefix}password_reset_pubsub_topic"
+  value = var.password_reset_pubsub_topic
+}
+
 resource "google_compute_project_metadata_item" "origin_pull_ca_pem" {
   count = local.project_metadata_count
 

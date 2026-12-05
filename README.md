@@ -115,6 +115,10 @@ All Zentral events are posted to this topic, with the extra information they rec
 
  * `process-enriched-events-subscription` where the events are queued for the [`process worker`](https://github.com/zentralopensource/zentral/blob/ff4996091da22bbb1480be27090ab9a9c3c01382/zentral/core/queues/backends/google_pubsub.py#L178). This worker is used to trigger the probe actions on the matching events.
 
+#### Password reset topic
+
+Optional, and not created by the modules: with `password_reset_pubsub_topic` (`projects/<project>/topics/<topic>`), Zentral publishes the password reset and invitation messages to this topic instead of sending the emails itself, like with the password reset SQS queue of the AWS modules. The web and the worker service accounts can publish to it: the worker can send the invitation of the owner at the first boot. Something else, the SaaS provisioner for example, consumes them. It needs ztl_admin `0.1.226` or later in the images.
+
 #### `ztl-certbot`
 
 Used by the [google cloud scheduler](https://cloud.google.com/scheduler/docs/quickstart) to trigger the certbot cloud function. Only created if the certbot cloud function is activated.
@@ -281,6 +285,7 @@ GCP predefined roles covering the necessary permissions to run the TF setup:
 |`google_compute_address`<br>`google_compute_subnetwork`<br>`google_compute_disk`<br>`google_compute_firewall`<br>`google_compute_forwarding_rule`<br>`google_compute_global_address`<br>`google_compute_http_health_check`<br>`google_compute_instance`<br>`google_compute_instance_template`<br>`google_compute_network`<br>`google_compute_project_metadata_item`<br>`google_compute_region_instance_group_manager`<br>`google_compute_router`<br>`google_compute_router_nat`<br>`google_compute_target_pool`| |`roles/compute.admin`|[roles](https://cloud.google.com/compute/docs/access/iam#predefinedroles)|
 |`google_service_networking_connection`|Private networking peering|`roles/servicenetworking.networksAdmin`| |
 |`google_pubsub_topic`| |`roles/pubsub.admin`|[access](https://cloud.google.com/pubsub/docs/access-control)|
+|`google_pubsub_topic_iam_member`|Only with `password_reset_pubsub_topic`: the grant on that topic, which can be in another project|`roles/pubsub.admin` on the topic, or on its project|[access](https://cloud.google.com/pubsub/docs/access-control)|
 |`google_redis_instance`| |`roles/redis.admin`|[access](https://cloud.google.com/memorystore/docs/redis/access-control)|
 |`google_secret_manager_secret`<br>`google_secret_manager_secret_iam_member`<br>`google_secret_manager_secret_version`| |`roles/secretmanager.admin`|[access](https://cloud.google.com/secret-manager/docs/access-control)|
 |`google_sql_database`<br>`google_sql_database_instance`<br>`google_sql_user`| |`roles/cloudsql.admin`|[access](https://cloud.google.com/sql/docs/postgres/project-access-control)|

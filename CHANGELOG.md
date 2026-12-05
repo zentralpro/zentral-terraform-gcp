@@ -7,6 +7,16 @@ Versions follow the git tags (`vX.Y.Z`). Changes before `v0.2.46` are only recor
 
 ## [Unreleased]
 
+To be released as `0.5.0`.
+
+### Added
+
+- `modules/zentral`: an optional password reset topic, `password_reset_pubsub_topic`, like `password_reset_sqs_queue_arn` in the AWS `zentral_ec2` module: the full ID of a Pub/Sub topic, `projects/<project>/topics/<topic>`, which the module does not create (in the Zentral SaaS on GCP, the provisioner creates `saas-password-reset-<cell pk>` and consumes it). Zentral publishes the password reset and invitation messages to it, with the `GCPPubSubPasswordResetHandler`, instead of sending the emails itself. The web and the worker service accounts get `roles/pubsub.publisher` on the topic: like on AWS, the worker can send the invitation of the owner at the first boot. It is written in `parameters.json`, or in the `<prefix>password_reset_pubsub_topic` project metadata item, only when set: the other deployments plan no changes. It needs ztl_admin `0.1.226` or later in the images, which keeps the `default_context` of the `password_reset_handler` of `base.json`; an older ztl_admin ignores it, and Zentral keeps sending the emails.
+
+### Changed
+
+- `com.zentral.manifest.json`: ztl_admin `0.1.226` (the password reset topic).
+
 ## [0.4.0] - 2026-12-05
 
 ### Added

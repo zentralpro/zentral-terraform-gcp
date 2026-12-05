@@ -320,6 +320,26 @@ variable "smtp_allowed_recipient_domains" {
   type    = list(string)
 }
 
+# password reset
+
+variable "password_reset_pubsub_topic" {
+  description = <<EOT
+The Pub/Sub topic of the password reset and invitation messages, like password_reset_sqs_queue_arn
+on AWS: projects/<project>/topics/<topic>. Zentral publishes them to this topic instead of sending
+the emails itself (GCPPubSubPasswordResetHandler), and something else, e.g. the SaaS provisioner,
+consumes them. The web and the worker service accounts get roles/pubsub.publisher on it. The topic
+is not created here. Needs a ztl_admin that reads it (com.zentral.manifest.json). Default null:
+Zentral sends the emails itself.
+EOT
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.password_reset_pubsub_topic == null || can(regex("^projects/[a-z][-a-z0-9]{4,28}[a-z0-9]/topics/[a-zA-Z][-a-zA-Z0-9_.~+%]{2,254}$", var.password_reset_pubsub_topic))
+    error_message = "password_reset_pubsub_topic must be a topic ID, projects/<project>/topics/<topic>, or null."
+  }
+}
+
 # CrowdStrike
 
 variable "crowdstrike_cid" {

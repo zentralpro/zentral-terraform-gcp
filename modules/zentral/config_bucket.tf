@@ -170,7 +170,7 @@ resource "google_storage_bucket_object" "parameters_json" {
   name         = "${var.config_bucket_prefix}parameters.json"
   content_type = "application/json"
   # lb_type only with the ALB: ztl_admin defaults to the NLB, and the parameters of the NLB
-  # deployments do not change.
+  # deployments do not change. password_reset_pubsub_topic only when set, for the same reason.
   content = jsonencode(merge({
     # configuration
     admin_email                    = var.admin_email
@@ -211,7 +211,10 @@ resource "google_storage_bucket_object" "parameters_json" {
     # namespaced deployments: the prefix and the tags of the subscriptions Zentral creates
     pubsub_subscription_id_prefix = local.namespaced ? "${local.prefix}-" : null
     pubsub_subscription_tags      = local.pubsub_subscription_tags
-  }, local.alb ? { lb_type = var.lb_type } : {}))
+    },
+    local.alb ? { lb_type = var.lb_type } : {},
+    var.password_reset_pubsub_topic == null ? {} : { password_reset_pubsub_topic = var.password_reset_pubsub_topic },
+  ))
 }
 
 resource "google_storage_bucket_object" "base_json" {

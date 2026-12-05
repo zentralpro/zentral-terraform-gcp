@@ -5,8 +5,8 @@
       "kind": "wheel",
       "repository": "https://github.com/zentralpro/ztl_admin",
       "name": "ztl_admin",
-      "min_version": "0.1.225",
-      "note": "The ztl_admin of the images. Release 0.1.222 reads the configuration from the config bucket, which a namespaced deployment always uses and another deployment uses with config_bucket_enabled, and gives Zentral the prefix and the tags of the Pub/Sub subscriptions of a namespaced deployment. Release 0.1.223 configures nginx behind the Application Load Balancer (lb_type = \"ALB\"), which a namespaced deployment always uses. Release 0.1.225 writes the first version of the values Zentral generates for itself, which the modules no longer generate, and gives the ident gateway the challenge itself instead of its bcrypt hash."
+      "min_version": "0.1.226",
+      "note": "The ztl_admin of the images. Release 0.1.222 reads the configuration from the config bucket, which a namespaced deployment always uses and another deployment uses with config_bucket_enabled, and gives Zentral the prefix and the tags of the Pub/Sub subscriptions of a namespaced deployment. Release 0.1.223 configures nginx behind the Application Load Balancer (lb_type = \"ALB\"), which a namespaced deployment always uses. Release 0.1.225 writes the first version of the values Zentral generates for itself, which the modules no longer generate, and gives the ident gateway the challenge itself instead of its bcrypt hash. Release 0.1.226 gives Zentral the password reset topic, password_reset_pubsub_topic, when it is set."
     },
     {
       "kind": "git",

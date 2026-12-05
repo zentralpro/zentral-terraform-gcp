@@ -47,3 +47,18 @@ resource "google_pubsub_topic" "enriched_events" {
     ]
   }
 }
+
+# The password reset topic, given by the caller, like the PasswordResetQueue statement of the AWS
+# zentral_app policy, which the web and the worker roles share. The worker publishes too: at the
+# first boot of a deployment, the web and the worker instances race to create the owner and to send
+# the invitation.
+resource "google_pubsub_topic_iam_member" "password_reset_publisher" {
+  for_each = var.password_reset_pubsub_topic == null ? {} : {
+    web    = google_service_account.web.email
+    worker = google_service_account.worker.email
+  }
+
+  topic  = var.password_reset_pubsub_topic
+  role   = "roles/pubsub.publisher"
+  member = "serviceAccount:${each.value}"
+}
