@@ -1,0 +1,57 @@
+---
+name: Release
+
+on:
+  push:
+    tags:
+      - v*
+  workflow_dispatch:
+
+permissions:
+  # This is required for requesting the JWT
+  id-token: write
+  # This is required for actions/checkout
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: "tree:0"
+      - name: get release
+        run: echo "RELEASE=$(git describe --tags)" >> $GITHUB_ENV
+      - name: build ZIP archive
+        run: git archive -o modules.zip HEAD:modules
+      # Before the manifest: it is written with zentral-manifest, which is
+      # installed from the artifacts bucket.
+      - name: configure AWS credentials
+        uses: 'aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e' # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          role-session-name: github-action-publish
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: install zentral-manifest
+        uses: ./.github/actions/install-zentral-manifest
+        with:
+          bucket: ${{ vars.AWS_BUCKET_PREFIX }}-eu-central-1
+      # GITHUB_TOKEN orders a floor on a ref that is not a release through the
+      # history of its repository. None of the floors here needs it today.
+      - name: build the manifest
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          AWS_BUCKET_PREFIX: ${{ vars.AWS_BUCKET_PREFIX }}
+        run: |
+          set -euo pipefail
+          ./build-manifest.py modules.zip \
+            --url "s3://$AWS_BUCKET_PREFIX-eu-central-1/zentral-terraform-gcp/$RELEASE/modules.zip" > modules.zip.json
+      - name: upload ZIP archive and manifest to S3
+        env:
+          AWS_BUCKET_PREFIX: ${{ vars.AWS_BUCKET_PREFIX }}
+        run: |
+          set -euo pipefail
+          DEST="s3://$AWS_BUCKET_PREFIX-eu-central-1/zentral-terraform-gcp/$RELEASE"
+          aws s3 cp modules.zip "$DEST/modules.zip" --no-progress --content-type application/zip
+          aws s3 cp modules.zip.json "$DEST/modules.zip.json" --no-progress --content-type application/json

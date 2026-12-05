@@ -12,10 +12,11 @@ To be released as `0.5.0`.
 ### Added
 
 - `modules/zentral`: an optional password reset topic, `password_reset_pubsub_topic`, like `password_reset_sqs_queue_arn` in the AWS `zentral_ec2` module: the full ID of a Pub/Sub topic, `projects/<project>/topics/<topic>`, which the module does not create (in the Zentral SaaS on GCP, the provisioner creates `saas-password-reset-<cell pk>` and consumes it). Zentral publishes the password reset and invitation messages to it, with the `GCPPubSubPasswordResetHandler`, instead of sending the emails itself. The web and the worker service accounts get `roles/pubsub.publisher` on the topic: like on AWS, the worker can send the invitation of the owner at the first boot. It is written in `parameters.json`, or in the `<prefix>password_reset_pubsub_topic` project metadata item, only when set: the other deployments plan no changes. It needs ztl_admin `0.1.226` or later in the images, which keeps the `default_context` of the `password_reset_handler` of `base.json`; an older ztl_admin ignores it, and Zentral keeps sending the emails.
+- A release workflow, like the zentral-terraform-aws one: on a `v*` tag, it publishes `modules.zip` (`git archive HEAD:modules`) and its manifest, `modules.zip.json`, to `s3://<AWS_BUCKET_PREFIX>-eu-central-1/zentral-terraform-gcp/<tag>/`. The manifest is a `com.zentral.manifest/v1` `terraform-modules` manifest, built by `build-manifest.py` with zentral-manifest: the repository, the tag and the commit, the modules, the archive with its sha256 and size, the Terraform floor from the `required_version` settings, and the requirements of `com.zentral.manifest.json`. A `validate` workflow runs `terraform fmt -check` and `terraform validate` on the modules, and builds the manifest, on every pull request. See Releases in the README for the GitHub variables and the roles they need.
 
 ### Changed
 
-- `com.zentral.manifest.json`: ztl_admin `0.1.226` (the password reset topic).
+- `com.zentral.manifest.json`: ztl_admin `0.1.226` (the password reset topic). It is now read by `build-manifest.py`, and published in the manifest of each release.
 
 ## [0.4.0] - 2026-12-05
 

@@ -1,0 +1,84 @@
+---
+name: validate
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  terraform-validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup `terraform`
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_wrapper: false
+
+      - name: Check the formatting
+        run: terraform fmt -check -recursive modules
+
+      # Only the modules: the examples load them from this repository over SSH.
+      # No module declares configuration_aliases, which only a caller can pass:
+      # terraform validate would fail on one, see the zentral-terraform-aws
+      # workflow for the workaround.
+      - name: Run `terraform validate` on the modules
+        env:
+          TF_PLUGIN_CACHE_DIR: ${{ runner.temp }}/terraform-plugin-cache
+        run: |
+          set -euo pipefail
+          mkdir -p "$TF_PLUGIN_CACHE_DIR"
+          for module in modules/*/; do
+            echo "::group::${module}"
+            terraform -chdir="$module" init -backend=false -input=false
+            terraform -chdir="$module" validate
+            echo "::endgroup::"
+          done
+
+  manifest:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write  # to assume the role that reads the zentral-manifest wheel
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # build-manifest.py reads the release reference out of the history.
+          fetch-depth: 0
+          filter: "tree:0"
+
+      # Not AWS_ROLE_ARN, which can only be assumed from main and tags: this
+      # role is assumable from pull requests, and reads zentral-manifest/ in
+      # the artifacts buckets, nothing else.
+      - name: Configure AWS credentials
+        uses: 'aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e' # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_ZENTRAL_MANIFEST_INSTALL_ROLE_ARN }}
+          role-session-name: zentral-terraform-gcp-manifest
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Install zentral-manifest
+        uses: ./.github/actions/install-zentral-manifest
+        with:
+          bucket: ${{ vars.AWS_BUCKET_PREFIX }}-eu-central-1
+
+      # The manifest a release of this commit would publish: read out of the
+      # module sources and com.zentral.manifest.json, so a change the script
+      # cannot parse, or a requirement that breaks the schema, fails here and
+      # not at release time.
+      - name: Build the manifest
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          AWS_BUCKET_PREFIX: ${{ vars.AWS_BUCKET_PREFIX }}
+        run: |
+          set -euo pipefail
+          git archive -o modules.zip HEAD:modules
+          ./build-manifest.py modules.zip \
+            --url "s3://$AWS_BUCKET_PREFIX-eu-central-1/zentral-terraform-gcp/$(git describe --tags)/modules.zip"

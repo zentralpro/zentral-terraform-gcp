@@ -299,3 +299,42 @@ GCP predefined roles covering the necessary permissions to run the TF setup:
 |`google_monitoring_alert_policy`| |`roles/monitoring.alertPolicyEditor`| |
 |`google_monitoring_notification_channel`| |`roles/monitoring.notificationChannelEditor`| |
 |`google_monitoring_uptime_check_config`| |`roles/monitoring.uptimeCheckConfigEditor`| |
+
+## Releases
+
+The modules are published on a S3 bucket with a GitHub workflow, next to the zentral-terraform-aws modules, at `zentral-terraform-gcp/<tag>/modules.zip`. The following actions variables must be set in the GitHub repository:
+
+|Variable|Description|
+|---|---|
+|`AWS_BUCKET_PREFIX`|Prefix of the S3 bucket used to store the modules ZIP releases (`<prefix>-eu-central-1`)|
+|`AWS_REGION`|AWS region|
+|`AWS_ROLE_ARN`|Role assumed via web identity in the release workflow, from the tags: reads `zentral-manifest/` and writes `zentral-terraform-gcp/` in the bucket|
+|`AWS_ZENTRAL_MANIFEST_INSTALL_ROLE_ARN`|Role assumed via web identity in the `validate` workflow, from the pull requests too: reads `zentral-manifest/` in the bucket, nothing else|
+
+### Manifest
+
+Each release is published with a JSON file next to it, `modules.zip.json`. It is a [`com.zentral.manifest/v1`](https://github.com/zentralpro/zentral-manifest) manifest, like the one of the zentral-terraform-aws releases: it says what the release is, which archive it was published as, and what it needs to work with.
+
+`build-manifest.py` builds it with the zentral-manifest package:
+
+* the repository, the tag and the commit come from git,
+
+* the modules are the directories under `modules/`,
+
+* `modules.zip` is named under `archive`, with its URL, sha256 and size, so whoever deploys the modules can check them,
+
+* the lowest Terraform version allowed comes from the `required_version` settings,
+
+* what the images need to run with these modules, the ztl_admin and the Zentral they install, comes from `com.zentral.manifest.json`, the one part kept by hand: raise a floor there when a module needs a newer ztl_admin or Zentral.
+
+Unlike the AWS modules, these modules deploy no lambda archive, so the manifest embeds nothing.
+
+```sh
+git archive -o modules.zip HEAD:modules
+./build-manifest.py modules.zip \
+    --url s3://zentral-pro-services-artifacts-eu-central-1/zentral-terraform-gcp/$(git describe --tags)/modules.zip
+```
+
+Running it needs the zentral-manifest package, and, for a floor on a ref that is not a release, a `GITHUB_TOKEN` that reads the repository it names.
+
+The `validate` workflow writes the manifest a release would publish on every pull request, so a change it cannot read fails there instead of at release time.
