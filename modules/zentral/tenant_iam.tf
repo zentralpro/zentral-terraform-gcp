@@ -117,7 +117,7 @@ resource "google_project_iam_member" "worker_guest_attributes" {
 # - web and worker publish to the topics of the deployment;
 # - worker can create subscriptions in the project (pubsub.subscriptions.create cannot be
 #   scoped: the subscription does not exist yet), but only attach them to the enriched events
-#   topic of the deployment;
+#   topic of the deployment, and only tag them with the value of the deployment;
 # - worker can only consume, read and update the subscriptions tagged with the value of the
 #   deployment.
 #
@@ -211,6 +211,16 @@ resource "google_pubsub_topic_iam_member" "tenant_worker_attach_subscription" {
   topic  = google_pubsub_topic.enriched_events.id
   role   = "roles/pubsub.subscriber"
   member = "serviceAccount:${google_service_account.worker.email}"
+}
+
+# …tagged with the value of the deployment. Creating a resource with a tag needs
+# resourcemanager.tagValueBindings.create on the tag value too: without it, Pub/Sub refuses the
+# subscription with a 403, and the event store gets no events.
+resource "google_tags_tag_value_iam_member" "tenant_worker_tag_user" {
+  count     = local.namespaced ? 1 : 0
+  tag_value = google_tags_tag_value.namespace[0].name
+  role      = "roles/resourcemanager.tagUser"
+  member    = "serviceAccount:${google_service_account.worker.email}"
 }
 
 # consume, and read and update the ack deadline, like Zentral does with its subscriptions, on the
