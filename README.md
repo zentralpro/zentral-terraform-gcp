@@ -115,6 +115,40 @@ All Zentral events are posted to this topic, with the extra information they rec
 
  * `process-enriched-events-subscription` where the events are queued for the [`process worker`](https://github.com/zentralopensource/zentral/blob/ff4996091da22bbb1480be27090ab9a9c3c01382/zentral/core/queues/backends/google_pubsub.py#L178). This worker is used to trigger the probe actions on the matching events.
 
+#### Namespaced deployments
+
+The subscriptions of a namespaced deployment are named `<namespace>-<subscription ID>` and bound to the value of the deployment under the `ztl-namespace` tag key of the project: the IAM conditions of the worker only give it access to the subscriptions with that value. Terraform creates the three subscriptions of the core workers and binds them with explicit tag bindings (`google_tags_tag_binding`), not the inline `tags` of the subscription. A subscription deleted with its binding, inline or explicit, leaves the binding behind: Pub/Sub removes it hours or days later, and until then the tag value cannot be deleted. Nobody can list or delete the binding of a deleted subscription. Terraform deletes the explicit bindings before the subscriptions and the tag value, and the destroy completes in one run.
+
+Zentral creates the subscriptions of the event stores itself, with inline tags, and does not delete them. Before destroying a namespaced deployment, delete the bindings of its subscriptions to its tag value, then its store subscriptions, which are not in the Terraform state. The SaaS provisioner does it before the destroy of a tenant. By hand:
+
+```bash
+PROJECT=<project>
+NAMESPACE=<namespace>
+TAG_KEY=ztl-namespace  # the short name of the namespace_tag_key of the deployment
+PROJECT_NUMBER=$(gcloud projects describe "$PROJECT" --format="value(projectNumber)")
+TOPIC="projects/$PROJECT/topics/$NAMESPACE-enriched-events-topic"
+for name in $(gcloud pubsub subscriptions list --project "$PROJECT" --format="value(name.basename())" | grep -- "^$NAMESPACE-"); do
+  parent="//pubsub.googleapis.com/projects/$PROJECT_NUMBER/subscriptions/$name"
+  # the prefix of t-acme matches the subscriptions of t-acme-eu too: only the value of the deployment
+  value=$(gcloud resource-manager tags bindings list --parent="$parent" --format="value(tagValue)" \
+            --filter="tagValueNamespacedName='$PROJECT/$TAG_KEY/$NAMESPACE'")
+  if [ -n "$value" ]; then
+    gcloud resource-manager tags bindings delete --parent="$parent" --tag-value="$value"
+  fi
+  case "$name" in
+    *-store-enriched-events-subscription)
+      # bound to the value of the deployment, or still on its topic after a run that stopped
+      # between the deletion of the binding and the one of the subscription
+      if [ -n "$value" ] || \
+         [ "$(gcloud pubsub subscriptions describe "$name" --project "$PROJECT" --format="value(topic)")" = "$TOPIC" ]; then
+        gcloud pubsub subscriptions delete "$name" --project "$PROJECT"
+      fi ;;
+  esac
+done
+```
+
+The subscriptions are listed in the project, not on the enriched events topic, so this also works after a destroy that already deleted the topics and failed on the tag value. The bindings of the core subscriptions are deleted too: Terraform drops a binding that is already gone from its state, without an error. The commands can be run again if they stopped halfway: a store subscription that already lost its binding is found by its topic, to which the workers of the other deployments cannot attach a subscription. After the topics are deleted, such a subscription is left behind: it does not block the tag value anymore, and Pub/Sub deletes it after 31 days of inactivity.
+
 #### Password reset topic
 
 Optional, and not created by the modules: with `password_reset_pubsub_topic` (`projects/<project>/topics/<topic>`), Zentral publishes the password reset and invitation messages to this topic instead of sending the emails itself, like with the password reset SQS queue of the AWS modules. The web and the worker service accounts can publish to it: the worker can send the invitation of the owner at the first boot. Something else, the SaaS provisioner for example, consumes them. It needs ztl_admin `0.1.226` or later in the images.
@@ -286,8 +320,9 @@ GCP predefined roles covering the necessary permissions to run the TF setup:
 |`google_project_iam_binding`<br>`google_project_iam_custom_role`<br>`google_project_iam_member`<br>`google_service_account`|To manage the custom service accounts and policies|`roles/iam.roleAdmin`<br>`roles/iam.serviceAccountAdmin`<br>`roles/iam.serviceAccountUser`<br>`roles/resourcemanager.projectIamAdmin`| |
 |`google_compute_address`<br>`google_compute_subnetwork`<br>`google_compute_disk`<br>`google_compute_firewall`<br>`google_compute_forwarding_rule`<br>`google_compute_global_address`<br>`google_compute_http_health_check`<br>`google_compute_instance`<br>`google_compute_instance_template`<br>`google_compute_network`<br>`google_compute_project_metadata_item`<br>`google_compute_region_instance_group_manager`<br>`google_compute_router`<br>`google_compute_router_nat`<br>`google_compute_target_pool`| |`roles/compute.admin`|[roles](https://cloud.google.com/compute/docs/access/iam#predefinedroles)|
 |`google_service_networking_connection`|Private networking peering|`roles/servicenetworking.networksAdmin`| |
-|`google_pubsub_topic`| |`roles/pubsub.admin`|[access](https://cloud.google.com/pubsub/docs/access-control)|
+|`google_pubsub_topic`<br>`google_pubsub_subscription`| |`roles/pubsub.admin`|[access](https://cloud.google.com/pubsub/docs/access-control)|
 |`google_pubsub_topic_iam_member`|Only with `password_reset_pubsub_topic`: the grant on that topic, which can be in another project|`roles/pubsub.admin` on the topic, or on its project|[access](https://cloud.google.com/pubsub/docs/access-control)|
+|`google_tags_tag_value`<br>`google_tags_tag_value_iam_member`<br>`google_tags_tag_binding`|Only with a namespace: the tag value of the deployment and the bindings of its subscriptions|`roles/resourcemanager.tagAdmin`<br>`roles/resourcemanager.tagUser` (the project module grants them with `namespace_tag_key`)| |
 |`google_redis_instance`| |`roles/redis.admin`|[access](https://cloud.google.com/memorystore/docs/redis/access-control)|
 |`google_secret_manager_secret`<br>`google_secret_manager_secret_iam_member`<br>`google_secret_manager_secret_version`| |`roles/secretmanager.admin`|[access](https://cloud.google.com/secret-manager/docs/access-control)|
 |`google_sql_database`<br>`google_sql_database_instance`<br>`google_sql_user`| |`roles/cloudsql.admin`|[access](https://cloud.google.com/sql/docs/postgres/project-access-control)|

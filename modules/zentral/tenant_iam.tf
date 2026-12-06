@@ -126,9 +126,15 @@ resource "google_project_iam_member" "worker_guest_attributes" {
 # events away. Zentral checks the topic of an existing subscription, so that another deployment
 # cannot make it read a subscription that it created first with the same name.
 #
-# The store subscriptions are not in the Terraform state, and a tag value with bindings cannot be
-# deleted: before destroying the deployment, delete the subscriptions of its enriched events topic
-# (gcloud pubsub topics list-subscriptions <namespace>-enriched-events-topic).
+# A subscription deleted with its tag binding leaves the binding behind, inline tag or explicit
+# binding alike: Pub/Sub removes it hours or days later, and until then the tag value cannot be
+# deleted. Nobody can list or delete the binding of a deleted subscription. The core subscriptions
+# are tagged with a google_tags_tag_binding, which Terraform deletes first, then the subscription
+# and the tag value.
+#
+# The store subscriptions are not in the Terraform state, and Zentral creates them with inline tags:
+# before destroying the deployment, delete the bindings of its subscriptions to its tag value, then
+# its store subscriptions (see the README).
 #
 
 locals {
@@ -152,7 +158,7 @@ locals {
     }
   } : {}
 
-  # the tags of the subscriptions, for Terraform and Zentral
+  # the tags of the subscriptions Zentral creates
   pubsub_subscription_tags = local.namespaced ? {
     (var.namespace_tag_key) = google_tags_tag_value.namespace[0].id
   } : null
@@ -179,11 +185,29 @@ resource "google_pubsub_subscription" "tenant" {
   name   = "${local.prefix}-${each.key}"
   topic  = local.pubsub_topics[each.value].id
   labels = local.namespace_only_labels
-  tags   = local.pubsub_subscription_tags
 
   # like the subscriptions Zentral creates, but without the 31-day inactivity expiration
   expiration_policy {
     ttl = ""
+  }
+}
+
+data "google_project" "current" {
+  count      = local.namespaced ? 1 : 0
+  project_id = data.google_client_config.current.project
+}
+
+# the tag of the subscriptions, deleted before them
+resource "google_tags_tag_binding" "tenant_subscription" {
+  for_each = google_pubsub_subscription.tenant
+
+  parent    = "//pubsub.googleapis.com/projects/${data.google_project.current[0].number}/subscriptions/${each.value.name}"
+  tag_value = google_tags_tag_value.namespace[0].id
+
+  # a replaced subscription keeps its name, and so the parent of its binding: replace the binding
+  # too, deleted before the old subscription, created on the new one
+  lifecycle {
+    replace_triggered_by = [google_pubsub_subscription.tenant[each.key]]
   }
 }
 

@@ -252,6 +252,13 @@ resource "google_compute_region_instance_group_manager" "worker" {
       version.0.name
     ]
   }
+
+  # in a namespace, the worker can only read and consume the subscriptions bound to the tag value
+  # of the deployment
+  depends_on = [
+    google_tags_tag_binding.tenant_subscription,
+    google_project_iam_member.tenant_pubsub_subscriber,
+  ]
 }
 
 #

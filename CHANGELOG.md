@@ -9,11 +9,16 @@ Versions follow the git tags (`vX.Y.Z`). Changes before `v0.2.46` are only recor
 
 ### Fixed
 
+- `modules/zentral`: the destroy of a namespaced deployment is no longer blocked by its tag value. The three core worker subscriptions are bound to the namespace tag value with explicit `google_tags_tag_binding` resources (`tenant_subscription`), not the inline `tags` of `google_pubsub_subscription.tenant`. A subscription deleted with its binding, inline or explicit, leaves it behind: Pub/Sub removes it hours or days later. Until then the tag value cannot be deleted (`FAILED_PRECONDITION`, "binding … to an active or deleted resource"), and nobody can list or delete that binding. Terraform now deletes the bindings before the subscriptions and the tag value, and replaces a binding with its subscription. The worker MIG depends on the bindings and on the conditioned subscriber grant: in a namespace, the worker can only read and consume the subscriptions bound to its tag value.
 - `modules/zentral`: with `destroy_all_resources = true`, the destroy is no longer blocked for four days by the private services connection. `google_service_networking_connection.private_connection` has `deletion_policy = "REMOVE_PEERING"`. Cloud SQL keeps its producer resources for four days after its instance is deleted, and `deleteConnection` fails until then ("Producer services … are still using this connection"). The provider then removes the VPC peering instead, so the reserved range and the network can be deleted in the same run. No Cloud SQL setting shortens that hold. Only with `destroy_all_resources`: on a network shared with other services, removing the peering would cut them off too.
 
 ### Changed
 
 - `modules/zentral`: the google provider floor is `~> 8.1`, the first version with `REMOVE_PEERING`. A root whose lock file has google 8.0.x needs `terraform init -upgrade`.
+
+**No upgrade of a running namespaced deployment.** A namespaced deployment of 0.5.1 has its core subscriptions created with inline tags: this release would replace them, losing their pending messages, and fail to create their bindings, which already exist (`FAILED_PRECONDITION`, `EXISTING_BINDING`). None is running, so this is not supported: recreate such a deployment instead. A deployment without a namespace plans no change to its subscriptions.
+
+The subscriptions of the event stores are created by Zentral with inline tags, and stay out of the Terraform state. Before destroying a namespaced deployment, delete the bindings of its subscriptions to its tag value, then its store subscriptions. The README has the commands, which also work after a destroy that already deleted the topics, and can be run again if they stopped halfway.
 
 ## [0.5.1] - 2026-12-05
 
