@@ -59,6 +59,12 @@ resource "google_sql_database_instance" "zentral" {
 resource "google_sql_database" "zentral" {
   name     = "zentral"
   instance = google_sql_database_instance.zentral.name
+
+  # With destroy_all_resources, the database and the user are left to the deletion of the instance.
+  # Nothing orders their deletion after the web and worker instances, which can still be connected:
+  # Postgres refuses to drop a database with sessions ("being accessed by other users"), or a user
+  # that owns objects.
+  deletion_policy = var.destroy_all_resources ? "ABANDON" : null
 }
 
 resource "google_sql_user" "zentral" {

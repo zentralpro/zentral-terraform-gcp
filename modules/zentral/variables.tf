@@ -411,7 +411,7 @@ variable "certbot_source_archive_object" {
 
 # DANGER - ONLY FOR TESTS!!!
 variable "destroy_all_resources" {
-  description = "Set to true during testing to remove the db deletion protection and allow non-empty bucket deletion"
+  description = "Set to true during testing to remove the db deletion protection, leave the database and its user to the deletion of the instance, allow non-empty bucket deletion, and remove the VPC peering of a held private services connection"
   default     = false
 }
 

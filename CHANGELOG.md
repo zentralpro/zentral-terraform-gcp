@@ -7,6 +7,10 @@ Versions follow the git tags (`vX.Y.Z`). Changes before `v0.2.46` are only recor
 
 ## [Unreleased]
 
+### Fixed
+
+- `modules/zentral`: with `destroy_all_resources = true`, the destroy no longer fails on the Cloud SQL database. `google_sql_database.zentral` has `deletion_policy = "ABANDON"`, like `google_sql_user.zentral`: the database goes with the instance. Nothing orders its deletion after the web and worker instances, and Postgres refused to drop it while they were still connected ("database \"zentral\" is being accessed by other users"). The policy is read from the state: apply `destroy_all_resources = true` with this release before the destroy. A destroy that failed this way can be run again once the instances are gone.
+
 ## [0.5.2] - 2026-12-06
 
 ### Fixed
