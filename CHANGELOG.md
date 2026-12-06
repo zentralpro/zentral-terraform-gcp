@@ -7,6 +7,14 @@ Versions follow the git tags (`vX.Y.Z`). Changes before `v0.2.46` are only recor
 
 ## [Unreleased]
 
+### Fixed
+
+- `modules/zentral`: with `destroy_all_resources = true`, the destroy is no longer blocked for four days by the private services connection. `google_service_networking_connection.private_connection` has `deletion_policy = "REMOVE_PEERING"`. Cloud SQL keeps its producer resources for four days after its instance is deleted, and `deleteConnection` fails until then ("Producer services … are still using this connection"). The provider then removes the VPC peering instead, so the reserved range and the network can be deleted in the same run. No Cloud SQL setting shortens that hold. Only with `destroy_all_resources`: on a network shared with other services, removing the peering would cut them off too.
+
+### Changed
+
+- `modules/zentral`: the google provider floor is `~> 8.1`, the first version with `REMOVE_PEERING`. A root whose lock file has google 8.0.x needs `terraform init -upgrade`.
+
 ## [0.5.1] - 2026-12-05
 
 ### Fixed
