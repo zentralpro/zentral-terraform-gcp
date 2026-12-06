@@ -119,7 +119,7 @@ All Zentral events are posted to this topic, with the extra information they rec
 
 The subscriptions of a namespaced deployment are named `<namespace>-<subscription ID>` and bound to the value of the deployment under the `ztl-namespace` tag key of the project: the IAM conditions of the worker only give it access to the subscriptions with that value. Terraform creates the three subscriptions of the core workers and binds them with explicit tag bindings (`google_tags_tag_binding`), not the inline `tags` of the subscription. A subscription deleted with its binding, inline or explicit, leaves the binding behind: Pub/Sub removes it hours or days later, and until then the tag value cannot be deleted. Nobody can list or delete the binding of a deleted subscription. Terraform deletes the explicit bindings before the subscriptions and the tag value, and the destroy completes in one run.
 
-Zentral creates the subscriptions of the event stores itself, with inline tags, and does not delete them. Before destroying a namespaced deployment, delete the bindings of its subscriptions to its tag value, then its store subscriptions, which are not in the Terraform state. The SaaS provisioner does it before the destroy of a tenant. By hand:
+Zentral creates the subscriptions of the event stores itself, with inline tags, and does not delete them. Before destroying a namespaced deployment, delete the bindings of its subscriptions to its tag value, then its store subscriptions, which are not in the Terraform state:
 
 ```bash
 PROJECT=<project>
@@ -155,11 +155,11 @@ A store subscription that nothing consumes anymore, the one of a deleted event s
 gcloud resource-manager tags values delete "$PROJECT/$TAG_KEY/$NAMESPACE"
 ```
 
-With `namespace_tag_value_deletion_policy = "ABANDON"`, the destroy only removes the value from the state, and always completes: something else deletes the value after it, like the SaaS provisioner, which keeps a value still attached with a warning. The policy is read from the state: apply it before the destroy. A deployment with the same namespace cannot be created again until the value is deleted: its creation fails, the value already exists.
+With `namespace_tag_value_deletion_policy = "ABANDON"`, the destroy only removes the value from the state, and always completes: something else deletes the value after it, once nothing is attached to it anymore. The policy is read from the state: apply it before the destroy. A deployment with the same namespace cannot be created again until the value is deleted: its creation fails, the value already exists.
 
 #### Password reset topic
 
-Optional, and not created by the modules: with `password_reset_pubsub_topic` (`projects/<project>/topics/<topic>`), Zentral publishes the password reset and invitation messages to this topic instead of sending the emails itself, like with the password reset SQS queue of the AWS modules. The web and the worker service accounts can publish to it: the worker can send the invitation of the owner at the first boot. Something else, the SaaS provisioner for example, consumes them. It needs ztl_admin `0.1.226` or later in the images.
+Optional, and not created by the modules: with `password_reset_pubsub_topic` (`projects/<project>/topics/<topic>`), Zentral publishes the password reset and invitation messages to this topic instead of sending the emails itself, like with the password reset SQS queue of the AWS modules. The web and the worker service accounts can publish to it: the worker can send the invitation of the owner at the first boot. Something else consumes them. It needs ztl_admin `0.1.226` or later in the images.
 
 #### `ztl-certbot`
 
