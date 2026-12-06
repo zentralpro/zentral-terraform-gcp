@@ -7,6 +7,8 @@ Versions follow the git tags (`vX.Y.Z`). Changes before `v0.2.46` are only recor
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-06
+
 ### Fixed
 
 - `modules/zentral`: the destroy of a namespaced deployment is no longer blocked by its tag value. The three core worker subscriptions are bound to the namespace tag value with explicit `google_tags_tag_binding` resources (`tenant_subscription`), not the inline `tags` of `google_pubsub_subscription.tenant`. A subscription deleted with its binding, inline or explicit, leaves it behind: Pub/Sub removes it hours or days later. Until then the tag value cannot be deleted (`FAILED_PRECONDITION`, "binding … to an active or deleted resource"), and nobody can list or delete that binding. Terraform now deletes the bindings before the subscriptions and the tag value, and replaces a binding with its subscription. The worker MIG depends on the bindings and on the conditioned subscriber grant: in a namespace, the worker can only read and consume the subscriptions bound to its tag value.
