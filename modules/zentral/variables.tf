@@ -503,6 +503,24 @@ EOT
   }
 }
 
+variable "namespace_tag_value_deletion_policy" {
+  description = <<EOT
+Namespaced deployments only. What the destroy does with the tag value of the deployment: DELETE it,
+or ABANDON it, only removed from the state, for something else to delete it after the destroy, like
+the SaaS provisioner. A binding to the value that outlived its resource (a store subscription
+deleted with its binding) blocks the deletion of the value for hours or days: with DELETE, the
+destroy fails on it, after deleting everything else. With ABANDON, a deployment with the same
+namespace cannot be created again until the value is deleted.
+EOT
+  type        = string
+  default     = "DELETE"
+
+  validation {
+    condition     = contains(["DELETE", "ABANDON"], var.namespace_tag_value_deletion_policy)
+    error_message = "namespace_tag_value_deletion_policy must be DELETE or ABANDON."
+  }
+}
+
 # Load balancer, see load_balancer.tf
 
 variable "lb_type" {

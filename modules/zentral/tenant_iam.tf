@@ -134,7 +134,9 @@ resource "google_project_iam_member" "worker_guest_attributes" {
 #
 # The store subscriptions are not in the Terraform state, and Zentral creates them with inline tags:
 # before destroying the deployment, delete the bindings of its subscriptions to its tag value, then
-# its store subscriptions (see the README).
+# its store subscriptions (see the README). A store subscription that Pub/Sub expired with its
+# binding still blocks the tag value: namespace_tag_value_deletion_policy = "ABANDON" leaves it to
+# be deleted after the destroy.
 #
 
 locals {
@@ -165,10 +167,11 @@ locals {
 }
 
 resource "google_tags_tag_value" "namespace" {
-  count       = local.namespaced ? 1 : 0
-  parent      = var.namespace_tag_key
-  short_name  = var.namespace
-  description = "Zentral ${var.namespace} deployment"
+  count           = local.namespaced ? 1 : 0
+  parent          = var.namespace_tag_key
+  short_name      = var.namespace
+  description     = "Zentral ${var.namespace} deployment"
+  deletion_policy = var.namespace_tag_value_deletion_policy
 }
 
 resource "google_pubsub_topic_iam_member" "tenant_publisher" {

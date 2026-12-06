@@ -149,6 +149,14 @@ done
 
 The subscriptions are listed in the project, not on the enriched events topic, so this also works after a destroy that already deleted the topics and failed on the tag value. The bindings of the core subscriptions are deleted too: Terraform drops a binding that is already gone from its state, without an error. The commands can be run again if they stopped halfway: a store subscription that already lost its binding is found by its topic, to which the workers of the other deployments cannot attach a subscription. After the topics are deleted, such a subscription is left behind: it does not block the tag value anymore, and Pub/Sub deletes it after 31 days of inactivity.
 
+A store subscription that nothing consumes anymore, the one of a deleted event store, is deleted by Pub/Sub after 31 days of inactivity, with its binding. That binding is out of reach, and the destroy fails on the tag value for hours or days, after deleting everything else ("still attached to resources in 'global' region… active or deleted resource"). Run the destroy again later, or remove the value from the state (`terraform state rm 'module.zentral.google_tags_tag_value.namespace[0]'`) and delete it later:
+
+```bash
+gcloud resource-manager tags values delete "$PROJECT/$TAG_KEY/$NAMESPACE"
+```
+
+With `namespace_tag_value_deletion_policy = "ABANDON"`, the destroy only removes the value from the state, and always completes: something else deletes the value after it, like the SaaS provisioner, which keeps a value still attached with a warning. The policy is read from the state: apply it before the destroy. A deployment with the same namespace cannot be created again until the value is deleted: its creation fails, the value already exists.
+
 #### Password reset topic
 
 Optional, and not created by the modules: with `password_reset_pubsub_topic` (`projects/<project>/topics/<topic>`), Zentral publishes the password reset and invitation messages to this topic instead of sending the emails itself, like with the password reset SQS queue of the AWS modules. The web and the worker service accounts can publish to it: the worker can send the invitation of the owner at the first boot. Something else, the SaaS provisioner for example, consumes them. It needs ztl_admin `0.1.226` or later in the images.
