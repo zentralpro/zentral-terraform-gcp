@@ -31,7 +31,7 @@ ztl_admin `0.1.224` matters for this upgrade:
 | 2 | DNS authorization of the certificate, wait for `ACTIVE` | none (38 minutes in the rehearsal) |
 | 3 | Choose the Cloudflare option | none |
 | 4 | Switch to the ALB, in a maintenance window | **outage of about 3m45s** |
-| 5 | Optional: Authenticated Origin Pulls on the ALB | about 40s of rejected requests, once |
+| 5 | Optional: Authenticated Origin Pulls on the ALB, if not kept at the switch | about 40s of rejected requests, once |
 | 6 | Remove the certbot cloud function | none (no failed request during the web rolling update) |
 | 7 | Move the configuration to a config bucket | web: none (no failed request during the rolling updates); monitoring: down about 1.5 minutes |
 | 8 | Cleanup | none |
@@ -52,6 +52,8 @@ Check the root module for these, because v0.3.0 removes or refuses them:
   ```bash
   gcloud compute machine-types list --filter="name=n4a-standard-1" --format="value(zone)" | grep REGION
   ```
+
+- **The firewall after the switch.** Behind the ALB, the web instances only need TCP port 80, from the proxy-only subnet (`proxy_only_subnet_cidr`, phase 4) and from the Google health check ranges, `35.191.0.0/16` and `130.211.0.0/22`. The switch creates these two rules (`allow-alb-proxies` and `allow-alb-health-checks`, on the `web` network tag), and deletes the rules of the NLB (ports 80 and 443 from anywhere, health checks on port 8080). Check that nothing else in the network blocks them: a firewall policy of the organization or of a folder, or a VPC deny rule that takes precedence.
 
 Have someone who can edit the Cloudflare zone of the FQDN available for phases 2, 4 and 5.
 
@@ -119,6 +121,8 @@ gcloud compute snapshots create ztl-monitoring-grafana-data-20261204 --source-di
    worker_image     = "ztl-pinned-worker-arm64-<time>"
    monitoring_image = "ztl-monitoring-arm64-<time>"
    ```
+
+   If you set `crowdstrike_deb`, upload the arm64 Debian package of the Falcon sensor to the dist bucket, and point `crowdstrike_deb` to it: the amd64 package does not install on the new instances. The same goes for `xagt_deb_file` and `nessus_deb_file`.
 
 5. **The monitoring data disks from the snapshots:**
 
@@ -249,11 +253,18 @@ Option B, plus the ALB requiring a client certificate from Cloudflare. Behind th
 - The global AOP certificate of Cloudflare, shared by all its customers, only proves that a request comes from the Cloudflare network: anyone can point a Cloudflare zone at your address. Do not use it.
 - Google only accepts client certificates with the `clientAuth` extended key usage, and RSA 2048 to 4096 bit or ECDSA P-256 or P-384 keys.
 
-If the deployment uses `origin_pull_ca_pem` with nginx today, **remove it at the switch** (phase 4), and set it again in phase 5. That is the order we tested. Before phase 5, prepare:
+If the deployment uses `origin_pull_ca_pem` with nginx today, with your own client certificate, **keep it at the switch** (phase 4). The switch apply creates the trust config and the server TLS policy with the HTTPS proxy, so the ALB checks client certificates from its first request, and it never accepts direct connections. The Network Security API is enabled in phase 1. Before the window, check that your client certificate meets the Google requirements above:
 
-- the client certificate and its CA (a dedicated CA is best: the ALB trusts every certificate it issues).
+```bash
+openssl x509 -in client.pem -noout -text | grep -A1 -e 'Public-Key' -e 'Extended Key Usage'
+```
 
-The Network Security API is enabled in phase 1.
+We rehearsed Authenticated Origin Pulls only by adding them to a running ALB (phase 5), and we did not rehearse keeping them through the switch. Two things to know:
+
+- on a running ALB, the ALB also rejected valid client certificates for about 40s after the apply. This may happen at the end of the switch too, and make the outage longer;
+- if the trust config or the server TLS policy fails to create, the apply stops after it deleted the NLB forwarding rule, so nothing serves the address. Fix the error, or remove `origin_pull_ca_pem`, and apply again.
+
+If `origin_pull_ca_pem` holds the CA of the global Cloudflare AOP certificate, or your client certificate does not meet the Google requirements, remove `origin_pull_ca_pem` at the switch, and set up your own certificate in phase 5.
 
 Changing `set_real_ip_from` later only takes effect on new web instances: ztl_admin writes the nginx configuration at boot. The switch replaces the web instances, so set the option B and C ranges in the switch apply.
 
@@ -284,7 +295,7 @@ and the phase 3 option:
 
 - remove `real_ip_header`;
 - `set_real_ip_from`: empty (option A), or the Cloudflare ranges (options B and C);
-- remove `origin_pull_ca_pem` (all options: phase 5 sets it again for option C);
+- `origin_pull_ca_pem`: keep it for option C with your own client certificate (see phase 3). Otherwise remove it, if it is set;
 - remove `distribute_tls_server_certs`, if it is set.
 
 `lb_certificate = "managed"` can stay: it is the default with the ALB.
@@ -300,6 +311,7 @@ It must:
 - replace `module.zentral.google_compute_forwarding_rule.web`, on the same address;
 - replace the web instance template;
 - create the proxy-only subnet, the backend service, its health check, the URL map, the HTTPS proxy, the HTTP redirect, the SSL policy and the `allow-alb-proxies` and `allow-alb-health-checks` firewall rules;
+- with `origin_pull_ca_pem`: create the trust config and the server TLS policy, which the HTTPS proxy uses;
 - destroy the target pool, its legacy health check and the two NLB firewall rules;
 - create or update the project metadata items that ztl_admin reads: `zentral_lb_type`, `zentral_nginx_http_realip`, and `zentral_origin_pull_ca_pem` (`UNDEFINED` behind the ALB).
 
@@ -321,11 +333,14 @@ Watch the site with a probe on a URL without rate limit, e.g. one request per se
   ```
 
 - The nginx access log on a web instance shows the real client addresses, not addresses of the proxy-only subnet or of Cloudflare.
+- With `origin_pull_ca_pem`: the site works through Cloudflare, and a direct request to the address of the ALB fails the TLS handshake (see phase 5, step 4).
 - A new `terraform plan` shows no changes.
 
 Web rolling updates behind the ALB lose no requests: v0.3.0 makes the instance group wait until the ALB health check sees the new instances. We measured no failed request in a web rolling update behind the ALB, with and without Cloudflare.
 
 ## Phase 5 (option C): Authenticated Origin Pulls on the ALB
+
+This phase is for deployments that did not keep `origin_pull_ca_pem` at the switch: they had no Authenticated Origin Pulls before, or they used the global Cloudflare certificate.
 
 1. Check that the Network Security API is enabled (phase 1):
 
@@ -333,7 +348,7 @@ Web rolling updates behind the ALB lose no requests: v0.3.0 makes the instance g
    gcloud services list --enabled --filter="name:networksecurity.googleapis.com"
    ```
 
-2. Upload the client certificate and its key to Cloudflare (SSL/TLS → Origin Server → Authenticated Origin Pulls), per hostname for the FQDN or for the zone, and enable it.
+2. Prepare the client certificate and its CA. A dedicated CA is best, because the ALB trusts every certificate it issues. Upload the client certificate and its key to Cloudflare (SSL/TLS → Origin Server → Authenticated Origin Pulls), per hostname for the FQDN or for the zone, and enable it.
 3. Set the CA in the `zentral` module:
 
    ```hcl
